@@ -43,7 +43,7 @@ describe('Title', () => {
 
   it('lists the seasons of a show and marks watched episodes', async () => {
     await mount(routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress }).fetchFn);
-    const seasons = Array.prototype.slice.call(host.querySelectorAll('.season-chip')).map((e: Element) => e.textContent);
+    const seasons = Array.prototype.slice.call(host.querySelectorAll('.seg-btn')).map((e: Element) => e.textContent);
     expect(seasons).toEqual(['Season 1', 'Season 2']);
     const rows = host.querySelectorAll('.episode');
     expect(rows.length).toBe(2); // season 1 is open: it holds the episode Play starts
@@ -56,9 +56,15 @@ describe('Title', () => {
     expect(host.querySelectorAll('.episode.missing').length).toBe(1);
   });
 
+  it('draws the art behind the page and keeps Play first', async () => {
+    await mount(routeFetch({ '/api/media/5': { ...show, backdrop: 'https://image.tmdb.org/t/p/w1280/bd.jpg' }, '/api/play/progress/5': progress }).fetchFn);
+    expect(host.querySelector('.banner-art')!.getAttribute('src')).toContain('/bd.jpg');
+    expect(host.querySelector('.focused')!.classList.contains('btn-play')).toBe(true);
+  });
+
   it('Play hands the item to the player', async () => {
     const rf = routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress }); await mount(rf.fetchFn);
-    expect(host.querySelector('.season-chip')).not.toBeNull();
+    expect(host.querySelector('.seg-btn')).not.toBeNull();
     expect(button('Play').textContent).toContain('S1 E2');
     await act(async () => button('Play').click());
     await settle();

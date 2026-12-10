@@ -59,38 +59,39 @@ interface HeroData {
   play: PlayTarget | null;
 }
 
-/** The big banner: the first Continue watching item, otherwise the server's first featured title, otherwise the newest. */
+/** The big banner: the server's first featured title, otherwise the first Continue watching item, otherwise the newest. */
 function pickHero(d: HomeData): HeroData | null {
-  const c = d.continue[0];
-  const f = c ? null : d.featured[0] || d.recent[0];
-  const src = c || f;
+  const f = d.featured[0];
+  const c = f ? null : d.continue[0];
+  const r = f || c ? null : d.recent[0];
+  const src = f || c || r;
   if (!src) return null;
-  const play: PlayTarget | null = c ? c : f ? f.play : null;
+  const play: PlayTarget | null = c ? c : f ? f.play : r ? r.play : null;
   const line = play
     ? [play.label ? shortEp(play.label) : null, play.resume && play.minutesLeft ? play.minutesLeft + ' min left' : null].filter(Boolean).join(' · ')
     : '';
   return { title: src.title, mediaId: src.mediaId, line: line, overview: src.overview, image: sized(src.backdrop || src.poster, 'w1280'), play: play };
 }
 
-function Hero({ hero, session }: { hero: HeroData; session: Session }) {
+function Banner({ hero, session }: { hero: HeroData; session: Session }) {
   const nav = useNav();
   const p = hero.play;
   return (
-    <section class="hero">
-      {hero.image && <img class="hero-art" src={hero.image} alt="" />}
-      <div class="hero-shade" />
-      <div class="hero-text">
+    <section class="banner">
+      {hero.image && <img class="banner-art" src={hero.image} alt="" />}
+      <div class="banner-shade" />
+      <div class="banner-text">
         <h1>{hero.title}</h1>
-        {hero.line && <p class="hero-line">{hero.line}</p>}
-        <p class="hero-overview">{hero.overview}</p>
-        <div class="row hero-buttons">
+        {hero.line && <p class="banner-line">{hero.line}</p>}
+        <p class="banner-overview">{hero.overview}</p>
+        <div class="banner-buttons">
           {p && (
-            <button data-focusable data-key="hero:play" class="btn" onClick={() => openPlayer(nav, session, playItem(hero.title, p))}>
+            <button data-focusable data-key="hero:play" class="btn btn-play" onClick={() => openPlayer(nav, session, playItem(hero.title, p))}>
               {p.resume ? 'Resume' : 'Play'}
             </button>
           )}
-          <button data-focusable data-key="hero:details" class="btn" onClick={() => nav.push(titleScreen(session, hero.mediaId))}>
-            Details
+          <button data-focusable data-key="hero:details" class="btn btn-round" aria-label="More info" onClick={() => nav.push(titleScreen(session, hero.mediaId))}>
+            i
           </button>
         </div>
       </div>
@@ -109,12 +110,13 @@ export function Home({ session }: { session: Session }) {
   const empty = !!data && !hero && !data.recent.length;
   return (
     <div class="browse">
-      <TopBar session={session} active="home" />
+      {hero && hero.image && <img class="ambient" src={hero.image} alt="" />}
+      <TopBar session={session} active="home" over />
       <div class="browse-body" data-scroll-area ref={content}>
         {error && <LoadError message={error} onRetry={retry} />}
         {!data && !error && <p class="loading">Loading…</p>}
         {empty && <p class="loading">Nothing to watch yet. Add titles from the Foxbloom website.</p>}
-        {hero && <Hero hero={hero} session={session} />}
+        {hero && <Banner hero={hero} session={session} />}
         {data && data.continue.length > 0 && <PosterRow rowId="continue" title="Continue watching" wide tiles={data.continue.map((c) => continueTile(nav, session, c))} />}
         {data && data.recent.length > 0 && <PosterRow rowId="recent" title="Recently added" tiles={data.recent.map((t) => posterTile(nav, session, t))} />}
         {data &&

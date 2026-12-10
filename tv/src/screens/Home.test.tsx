@@ -79,10 +79,26 @@ describe('Home', () => {
     const { fetchFn } = routeFetch({ '/api/home': home(), '/api/auth/status': {} });
     await mount(fetchFn);
     expect(rowTitles()[0]).toBe('Continue watching');
-    const hero = host.querySelector('.hero')!;
+    const hero = host.querySelector('.banner')!;
     expect(hero.textContent).toContain('Resume Me');
     expect(hero.textContent).toContain('Resume');
     expect(hero.textContent).toContain('15 min left');
+  });
+
+  it('shows the first featured title as a full-width banner with Play and More info', async () => {
+    const featured = { ...title(9, 'Featured One'), reason: 'pick' as const, play: { ...title(9, 'x').play!, resume: true, minutesLeft: 30 } };
+    const { fetchFn } = routeFetch({ '/api/home': home({ featured: [featured, { ...featured, mediaId: 10, title: 'Featured Two' }] }), '/api/auth/status': {}, '/api/media/9': { ...detail, id: 9 }, '/api/play/progress/9': {} });
+    await mount(fetchFn);
+    const banner = host.querySelector('.banner')!;
+    expect(banner.querySelector('.banner-art')!.getAttribute('src')).toContain('/b9.jpg');
+    expect(banner.querySelector('h1')!.textContent).toBe('Featured One');
+    expect(banner.querySelector('.btn-play')!.textContent!.indexOf('Resume')).toBe(0);
+    expect(host.querySelector('.ambient')).not.toBeNull();
+    const more = banner.querySelector('.btn-round') as HTMLElement;
+    expect(more.getAttribute('aria-label')).toBe('More info');
+    await act(async () => more.click());
+    await settle();
+    expect(host.querySelector('.title-page')).not.toBeNull();
   });
 
   it('OK on a poster opens the title page', async () => {
@@ -157,7 +173,7 @@ describe('Home', () => {
     });
     await press(13);
     await settle();
-    expect(host.querySelector('.hero')).not.toBeNull();
+    expect(host.querySelector('.banner')).not.toBeNull();
     expect(host.querySelector('.focused')).toBe(navBtn('Home'));
     // jsdom has no layout, so the move itself is checked on screen; here: the first arrow press lets go of the menu.
     await press(40);

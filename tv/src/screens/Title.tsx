@@ -2,6 +2,8 @@ import { useRef, useState } from 'preact/hooks';
 import { useNav, type Nav, type Screen } from '../app';
 import type { Session } from '../session';
 import { sized, type Episode, type MediaDetail, type PlayItem, type Progress } from '../types';
+import { Segmented } from '../components/Segmented';
+import { TopBar } from '../components/TopBar';
 import { LoadError, useLoad } from './useLoad';
 import { useFocusWhenReady } from './useFocus';
 import { playerScreen } from './Player';
@@ -71,43 +73,44 @@ export function Title({ session, mediaId }: { session: Session; mediaId: number 
     .filter(Boolean)
     .join(' · ');
 
+  const art = sized(m.backdrop || m.poster, 'w1280');
   return (
-    <div class="title-page" ref={root}>
-      <div class="title-head">
-        {m.poster && <img class="title-poster" src={sized(m.poster, 'w342')!} alt="" />}
-        <div class="title-info">
-          <h1>{m.title}</h1>
-          <p class="title-meta">{meta}</p>
-          {m.overview && <p class="title-overview">{m.overview}</p>}
-          {m.play ? (
-            <button data-focusable data-key="play" class="btn" onClick={() => play(m.play!.kind, m.play!.id, m.play!.label)}>
-              {m.play.resume ? 'Resume' : 'Play'}
-              {m.play.kind === 'episode' && m.play.label ? ' ' + playLabel(m.play.label, many) : ''}
-              {m.play.resume && m.play.minutesLeft ? ' · ' + m.play.minutesLeft + ' min left' : ''}
-            </button>
-          ) : (
-            <p class="title-meta">Nothing downloaded yet.</p>
-          )}
-        </div>
-      </div>
-      {m.type !== 'movie' && seasons.length > 0 && (
-        <div class="title-episodes">
-          {seasons.length > 1 && (
-            <div class="season-chips">
-              {seasons.map((s) => (
-                <button key={s} data-focusable data-key={'season:' + s} class={'season-chip' + (s === open ? ' current' : '')} onClick={() => setPicked(s)}>
-                  {seasonName(s)}
-                </button>
-              ))}
-            </div>
-          )}
-          <div class="episode-list">
-            {episodes.map((e) => (
-              <EpisodeRow key={e.id} e={e} progress={progress[String(e.id)]} onPlay={() => play('episode', e.id, 'S' + (e.season < 10 ? '0' : '') + e.season + 'E' + (e.episode < 10 ? '0' : '') + e.episode)} />
-            ))}
+    <div class="title-page">
+      {art && <img class="ambient" src={art} alt="" />}
+      <TopBar session={session} active="library" over />
+      <div class="title-body" ref={root}>
+        <section class="banner title-banner">
+          {art && <img class="banner-art" src={art} alt="" />}
+          <div class="banner-shade" />
+        </section>
+        <div class="title-head">
+          {m.poster && <img class="title-poster" src={sized(m.poster, 'w342')!} alt="" />}
+          <div class="title-info">
+            <h1>{m.title}</h1>
+            <p class="title-meta">{meta}</p>
+            {m.play ? (
+              <button data-focusable data-key="play" class="btn btn-play" onClick={() => play(m.play!.kind, m.play!.id, m.play!.label)}>
+                {m.play.resume ? 'Resume' : 'Play'}
+                {m.play.kind === 'episode' && m.play.label ? ' ' + playLabel(m.play.label, many) : ''}
+                {m.play.resume && m.play.minutesLeft ? ' · ' + m.play.minutesLeft + ' min left' : ''}
+              </button>
+            ) : (
+              <p class="title-meta">Nothing downloaded yet.</p>
+            )}
+            {m.overview && <p class="title-overview">{m.overview}</p>}
           </div>
         </div>
-      )}
+        {m.type !== 'movie' && seasons.length > 0 && (
+          <div class="title-episodes section">
+            {seasons.length > 1 && <Segmented id="season" options={seasons.map((s) => [String(s), seasonName(s)] as [string, string])} value={String(open)} onPick={(v) => setPicked(Number(v))} />}
+            <div class="episode-list">
+              {episodes.map((e) => (
+                <EpisodeRow key={e.id} e={e} progress={progress[String(e.id)]} onPlay={() => play('episode', e.id, 'S' + (e.season < 10 ? '0' : '') + e.season + 'E' + (e.episode < 10 ? '0' : '') + e.episode)} />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

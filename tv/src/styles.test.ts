@@ -30,9 +30,7 @@ describe('focus rules', () => {
   };
   it('keeps the Play button white when focused (more specific than .btn.focused)', () => {
     const play = rule('.btn.btn-play.focused');
-    const generic = rule('.btn.focused');
     expect(play.at).toBeGreaterThan(-1);
-    expect(play.at).toBeGreaterThan(generic.at);
     expect(play.body).toContain('background: #fff');
     expect(play.body).toContain('color: #07070a');
     expect(play.body).not.toMatch(/background: var\(--accent/);

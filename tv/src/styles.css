@@ -30,9 +30,9 @@ h2 { font-size: 48px; margin: 0 0 16px; }
 p { color: var(--muted); font-size: 28px; }
 .home, .dialog { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; }
 .btn { font: inherit; font-size: 30px; font-weight: 600; padding: 16px 40px; border: 4px solid transparent; border-radius: var(--r-ctl); background: var(--fill-hover); color: var(--text); }
-.btn.primary { background: var(--accent); color: #fff; }
+.btn.primary { background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 700; }
 .btn-play { height: 72px; padding: 0 44px; font-weight: 700; background: #fff; color: #07070a; }
-.btn-play.focused { background: #fff; color: #07070a; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 92, 26, 0.4); }
+.btn.btn-play.focused { background: #fff; color: #07070a; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 92, 26, 0.4); }
 .btn-round { width: 72px; height: 72px; padding: 0; border-radius: 50%; font-weight: 700; }
 [data-focusable] { outline: none; }
 /* The rose focus ring. */
@@ -121,9 +121,9 @@ p { color: var(--muted); font-size: 28px; }
 
 .row-section { margin: 8px 0 4px; }
 .row-title { font-size: 34px; margin: 0 0 4px; }
-/* 12px taller than the tiles: they start 12px down (RING in PosterRow), leaving room for the focus ring. */
-.poster-row { overflow: hidden; height: 432px; }
-.poster-row.wide { height: 342px; }
+/* 40px taller than the tiles: they start 20px down (RING in PosterRow), leaving room for the focus ring and its 6% growth. */
+.poster-row { overflow: hidden; height: 460px; }
+.poster-row.wide { height: 370px; }
 .row-track, .grid-track { position: relative; }
 .row-track { height: 100%; }
 .tile { position: absolute; display: block; width: 200px; padding: 0; font: inherit; text-align: left; color: var(--text); background: transparent; border: 0; }

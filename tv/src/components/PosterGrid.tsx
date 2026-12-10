@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { GAP, PosterTile, POSTER_W, startFor, type TileData } from './PosterRow';
 
 const ROW_H = 404;
-const RING = 12;
+const RING = 20;
 const VISIBLE_ROWS = 2;
 const EXTRA_ROWS = 1;
 

@@ -21,7 +21,7 @@ export const POSTER_W = 200;
 export const WIDE_W = 360;
 /** How many tiles are drawn beyond the visible ones, each side. */
 export const EXTRA = 4;
-const RING = 12;
+const RING = 20;
 
 export function PosterTile({ tile, rowId, index, wide, x, y }: { tile: TileData; rowId: string; index: number; wide?: boolean; x: number; y: number }) {
   return (

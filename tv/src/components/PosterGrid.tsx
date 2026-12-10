@@ -10,9 +10,13 @@ const EXTRA_ROWS = 1;
  * Posters in columns. Like PosterRow only the visible grid rows plus one either side exist in the page; the window follows
  * the focus ring.
  */
-export function PosterGrid({ gridId, tiles, cols, height }: { gridId: string; tiles: TileData[]; cols: number; height?: number }) {
+export function PosterGrid({ gridId, tiles, cols, height, onNearEnd }: { gridId: string; tiles: TileData[]; cols: number; height?: number; onNearEnd?: () => void }) {
   const [start, setStart] = useState(() => Math.floor(startFor(gridId, cols * VISIBLE_ROWS) / cols));
   const box = useRef<HTMLDivElement>(null);
+
+  // The latest callback and row count, read from the long-lived focus listener.
+  const near = useRef({ onNearEnd, rows: Math.ceil(tiles.length / cols) });
+  near.current = { onNearEnd, rows: Math.ceil(tiles.length / cols) };
 
   useEffect(() => {
     const el = box.current;
@@ -21,6 +25,7 @@ export function PosterGrid({ gridId, tiles, cols, height }: { gridId: string; ti
       const t = e.target as HTMLElement;
       if (t.getAttribute('data-row') !== gridId) return;
       const r = Math.floor(parseInt(t.getAttribute('data-index') || '0', 10) / cols);
+      if (near.current.onNearEnd && r >= near.current.rows - 2) near.current.onNearEnd();
       setStart((s) => (r < s ? r : r >= s + VISIBLE_ROWS ? r - VISIBLE_ROWS + 1 : s));
     };
     el.addEventListener('foxfocus', onFocus);

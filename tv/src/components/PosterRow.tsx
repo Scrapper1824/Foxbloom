@@ -12,6 +12,8 @@ export interface TileData {
   onSelect: () => void;
   /** The remote's Play key. */
   onPlay?: () => void;
+  /** Draw a "See all" tile instead of a poster. */
+  more?: boolean;
 }
 
 export const GAP = 24;
@@ -28,11 +30,16 @@ export function PosterTile({ tile, rowId, index, wide, x, y }: { tile: TileData;
       data-key={rowId + ':' + index}
       data-row={rowId}
       data-index={index}
-      class={'tile' + (wide ? ' wide' : '')}
+      class={'tile' + (wide ? ' wide' : '') + (tile.more ? ' more' : '')}
       style={{ left: x + 'px', top: y + 'px' }}
       onClick={tile.onSelect}
       {...({ onFoxPlay: tile.onPlay } as Record<string, unknown>)}
     >
+      {tile.more ? (
+        <span class="tile-art">
+          <span class="tile-fallback more-label">See all</span>
+        </span>
+      ) : (
       <span class="tile-art">
         {tile.image ? <img src={tile.image} alt="" loading="lazy" /> : <span class="tile-fallback">{tile.title.charAt(0)}</span>}
         {tile.progress !== undefined && tile.progress > 0 && (
@@ -41,8 +48,9 @@ export function PosterTile({ tile, rowId, index, wide, x, y }: { tile: TileData;
           </span>
         )}
       </span>
-      <span class="tile-title">{tile.title}</span>
-      <span class="tile-sub">{tile.sub || ' '}</span>
+      )}
+      {!tile.more && <span class="tile-title">{tile.title}</span>}
+      {!tile.more && <span class="tile-sub">{tile.sub || ' '}</span>}
     </button>
   );
 }
@@ -58,10 +66,10 @@ export function startFor(rowId: string, visible: number): number {
  * A horizontal row of tiles. Only the visible tiles plus EXTRA on either side exist in the page; the window follows the
  * focus ring (the focus code announces each move with a 'foxfocus' event).
  */
-export function PosterRow({ rowId, title, tiles, wide }: { rowId: string; title: string; tiles: TileData[]; wide?: boolean }) {
+export function PosterRow({ rowId, title, tiles, wide, visible: visibleProp }: { rowId: string; title: string; tiles: TileData[]; wide?: boolean; visible?: number }) {
   const tileW = wide ? WIDE_W : POSTER_W;
   const step = tileW + GAP;
-  const visible = wide ? 4 : 7;
+  const visible = visibleProp || (wide ? 4 : 7);
   const [start, setStart] = useState(() => startFor(rowId, visible));
   const box = useRef<HTMLDivElement>(null);
 

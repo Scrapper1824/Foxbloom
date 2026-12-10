@@ -1,4 +1,4 @@
-/* Foxbloom: floating panels on a black canvas. Everything that floats over content is frosted glass.
+/* Foxbloom: a cinema. A dark room lit by the artwork you're looking at; everything that floats over it is frosted glass.
    One family, one radius scale, one accent. */
 @property --ambient {
   syntax: '<color>';
@@ -7,10 +7,10 @@
 }
 
 :root {
-  /* surfaces: a black canvas with floating panels */
-  --canvas: #050506;
-  --bg: #0d0d0f;
-  --bg-rgb: 13 13 15;
+  /* surfaces: a dark room */
+  --canvas: #07070a;
+  --bg: #07070a;
+  --bg-rgb: 7 7 10;
   --bg-2: #0d0d0f;
   --panel: rgba(255, 255, 255, 0.035);
   --panel-solid: #141417;
@@ -56,11 +56,13 @@
   /* one family */
   --sans: 'Segoe UI Variable Text', 'Segoe UI', 'Instrument Sans Variable', system-ui, -apple-system, sans-serif;
   --display: 'Segoe UI Variable Display', 'Segoe UI', 'Instrument Sans Variable', system-ui, -apple-system, sans-serif;
-  --ambient: rgb(0 0 0);
+  /* Set from the artwork on screen (useAmbient); fades between titles. */
+  --ambient: rgb(112 72 124);
+  transition: --ambient 1.2s ease;
   color-scheme: dark;
   font-family: var(--sans);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   color: var(--text);
   background: var(--canvas);
@@ -1750,13 +1752,12 @@ body::before { opacity: 0.45; }
 
 /* ==========================================================================
    Glass system (last layer: it wins over everything above).
-   A black canvas with floating panels: the menu and the page are panels in #0d0d0f with an 8px gutter, 18px
-   corners and a hairline edge. Everything that floats over content (bars, menus, dialogs, popups, pills) is
-   frosted glass. Inside panels: quiet fills, no heavy borders. One accent (orange), only for primary buttons,
-   the active state and key tags. Radii: 18 panels / 14 cards / 10 controls / 7 chips. Controls are 34px.
+   The cinema layout stays: edge-to-edge artwork, a glow from the artwork on screen, big titles. On top of it, the
+   SillyAI system: everything that floats (bars, menus, dialogs, popups, pills) is frosted glass; sections are quiet
+   fills with no heavy borders; one accent (orange) for primary buttons, the active state and key tags.
+   Radii: 14 cards / 10 controls / 7 chips (posters 10). Controls are 34px.
    ========================================================================== */
 html, body { background: var(--canvas); }
-body::before { display: none; }
 ::selection { background: rgba(255, 92, 26, 0.35); }
 :focus-visible { outline-color: var(--accent); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -1766,20 +1767,18 @@ a { color: var(--accent-hi); }
 
 /* Type: one family, a small scale. */
 h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
-h1 { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
+h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
 h2 { font-size: 17px; }
 h3 { font-size: 14.5px; }
 .small { font-size: 12.5px; }
 .hint { font-size: 11.5px; color: var(--faint); line-height: 1.45; }
 .field-label { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .eyebrow, .nav-heading, .filter-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--faint); }
-.library-header h1, .settings-head h2 { font-size: 26px; letter-spacing: -0.02em; }
+.library-header h1, .settings-head h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
 .modal-header h2, .modal-header h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .season h3 { font-size: 14.5px; }
 .card-title, .discover-card .discover-name { font-size: 13.5px; }
-.title-name, .hero-title, .details-title { font-family: var(--display); font-weight: 650; letter-spacing: -0.025em; text-shadow: none; }
-.hero-title { font-size: clamp(30px, 3.6vw, 52px); line-height: 1.05; }
-.title-name { font-size: clamp(30px, 3.8vw, 54px); }
+.title-name, .hero-title, .details-title { font-family: var(--display); font-weight: 750; letter-spacing: -0.035em; }
 .auth-card h1 { font-size: 22px; font-weight: 600; }
 
 /* ---------- The glass recipe ---------- */
@@ -1792,71 +1791,46 @@ h3 { font-size: 14.5px; }
 }
 .audio-pill, .poster .badge, .discover-owned { box-shadow: var(--glass-edge); }
 
-/* ---------- Shell: floating panels (wide screens) ---------- */
+/* ---------- Shell: the cinema layout (edge-to-edge artwork), with glass for what floats ---------- */
 @media (min-width: 761px) {
-  .shell { padding: var(--gutter); }
-  .content {
-    background: var(--bg-2); border-radius: var(--r-panel); box-shadow: inset 0 0 0 1px var(--line);
-    overflow: clip; min-height: calc(100vh - var(--gutter) * 2);
-  }
-
-  /* Top bar: glass over the top of the page panel; the page scrolls under it. */
-  .nav-top { --bar-h: 60px; }
-  .nav-top .sidebar, .nav-top.scrolled .sidebar {
-    top: var(--gutter); left: var(--gutter); right: var(--gutter); height: var(--bar-h); padding: 0 16px 0 18px;
-    border-radius: var(--r-panel) var(--r-panel) 0 0;
+  /* Top bar: clear over the artwork, frosted glass once the page scrolls under it. */
+  .nav-top { --bar-h: 64px; }
+  .nav-top .sidebar { height: var(--bar-h); }
+  .nav-top.scrolled .sidebar {
     background: rgba(13, 13, 15, 0.62);
     -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
-    box-shadow: inset 0 -1px 0 var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    box-shadow: inset 0 -1px 0 var(--line);
   }
-  .nav-top .brand { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
-  .nav-top .nav-link { padding: 6px 11px; font-size: 13.5px; font-weight: 550; color: var(--muted); border-radius: var(--r-ctl); }
-  .nav-top .nav-link:hover { color: var(--text); background: var(--fill-hover); }
-  .nav-top .nav-link.active { color: var(--text); font-weight: 600; background: var(--fill-active); }
-  .nav-top .nav-link.active::before { display: none; }
-  .nav-top .nav-link.active .nav-icon { color: var(--accent); }
-  .nav-top .sidebar-user .icon-btn { color: var(--muted); }
-  .nav-top .sidebar-user .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--fill-active); }
-  .nav-top .page { padding-top: calc(var(--bar-h) + 24px); }
+  .nav-top .nav-link { padding: 7px 12px; font-size: 14.5px; font-weight: 550; color: rgba(255, 255, 255, 0.7); border-radius: var(--r-ctl); }
+  .nav-top .nav-link:hover { color: #fff; background: none; }
+  .nav-top .nav-link.active { color: #fff; font-weight: 650; background: none; box-shadow: none; }
+  .nav-top .nav-link.active::before { display: block; left: 12px; right: 12px; top: auto; bottom: 1px; width: auto; height: 2px; border-radius: 2px; background: var(--accent); }
+  .nav-top .nav-manage .nav-link.active::before { left: 9px; right: 9px; }
+  .nav-top .nav-link.active .nav-icon { color: #fff; }
+  .nav-top .sidebar-user .icon-btn:hover:not(:disabled) { background: var(--fill-active); }
 
-  /* Side rail: its own panel beside the page. */
-  .nav-rail { --rail-w: 72px; }
-  .nav-rail .sidebar {
-    top: var(--gutter); bottom: var(--gutter); left: var(--gutter); height: auto;
-    background: var(--bg-2); border-radius: var(--r-panel); box-shadow: inset 0 0 0 1px var(--line);
-    -webkit-backdrop-filter: none; backdrop-filter: none;
-  }
-  .nav-rail .content { margin-left: calc(var(--rail-w) + var(--gutter)); }
-  .nav-rail .nav-link { width: 44px; height: 40px; border-radius: var(--r-ctl); }
-  .nav-rail .nav-link.active::before { display: none; }
+  /* Side rail: glass down the left edge. */
+  .nav-rail .sidebar { background: rgba(13, 13, 15, 0.62); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: inset -1px 0 0 var(--line); }
+  .nav-rail .nav-link { width: 46px; height: 42px; }
   .nav-rail .nav-label { border-radius: var(--r-chip); font-size: 12.5px; }
-  /* Banners and title pages stay inside the page panel. */
-  .nav-rail .featured-banner { margin-left: calc(var(--page-x, 32px) * -1); }
-  .nav-rail .featured-banner .hero-content { padding-left: var(--page-x, 32px); }
-  .nav-rail .featured-banner .hero-top { left: var(--page-x, 32px); }
-  .nav-rail .title-hero { margin-left: calc(var(--page-x, 32px) * -1); padding-left: var(--page-x, 32px); }
 }
 
-/* Menu links (rail and phone menu). */
-.nav-link { border-radius: var(--r-ctl); font-size: 13.5px; font-weight: 550; color: var(--muted); }
-.nav-link:hover { background: var(--fill); color: var(--text); }
+/* Menu links (rail and phone menu): the active one is lit, with an orange icon. */
+.nav-link { border-radius: var(--r-ctl); font-weight: 550; color: var(--muted); }
+.nav-link:hover { background: var(--fill-hover); color: var(--text); }
 .nav-link.active { background: var(--fill-active); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
 .nav-link.active::before { display: none; }
 .nav-link.active .nav-icon { color: var(--accent); }
 .nav-badge, .bell-badge { background: var(--accent); color: #fff; }
-.brand { font-family: var(--display); font-weight: 650; letter-spacing: -0.01em; }
 .update-pill { background: var(--accent-soft); border: none; border-radius: var(--r-ctl); color: var(--accent-hi); }
 .update-pill:hover { background: rgba(255, 92, 26, 0.2); }
 .update-pill-dot { box-shadow: none; }
 
-/* Phones: the header is a solid bar (a blur there would trap the full-screen menu), the page a panel. */
+/* Phones: a solid header (a blur there would trap the full-screen menu). */
 @media (max-width: 760px) {
-  .shell { padding: 0 var(--gutter) var(--gutter); }
-  .sidebar { margin: 0 calc(var(--gutter) * -1) var(--gutter); background: rgba(13, 13, 15, 0.96); border-bottom: 1px solid var(--line); }
-  .content { background: var(--bg-2); border-radius: var(--r-panel); box-shadow: inset 0 0 0 1px var(--line); overflow: clip; min-height: calc(100vh - 80px); }
-  .menu-toggle { width: 40px; height: 40px; border-radius: var(--r-ctl); border: none; background: var(--fill-hover); box-shadow: inset 0 0 0 1px var(--line); }
+  .sidebar { background: rgba(10, 10, 12, 0.97); border-bottom: 1px solid var(--line); }
+  .menu-toggle { width: 42px; height: 42px; border-radius: var(--r-ctl); border: none; background: var(--fill-hover); box-shadow: inset 0 0 0 1px var(--line); }
   .menu-toggle-dot { box-shadow: none; }
-  .page { --page-x: 16px; }
 }
 
 /* ---------- Controls ---------- */
@@ -1931,7 +1905,7 @@ select.input option { background: #18181b; }
 .notice, .progress-note { background: var(--fill); border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line); }
 .error-box { background: var(--bad-soft); border: none; color: #ffb3b5; border-radius: var(--r-ctl); }
 .update-notes { background: rgba(0, 0, 0, 0.25); border: none; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-ctl); }
-.save-bar { background: linear-gradient(transparent, var(--bg-2) 40%); }
+.save-bar { background: linear-gradient(transparent, var(--bg) 40%); }
 .settings-nav-item { border-radius: var(--r-ctl); color: var(--muted); }
 .settings-nav-item:hover { background: var(--fill); color: var(--text); }
 .settings-nav-item.on { background: var(--fill-active); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
@@ -1944,10 +1918,10 @@ select.input option { background: #18181b; }
 .poster-fallback { background: linear-gradient(160deg, #1c1c20, #141417); color: rgba(255, 255, 255, 0.12); }
 .storage-media { background: var(--accent); }
 
-/* Banner buttons: one primary (orange) and glass round icons. */
-.hero-play, .home-banner .hero-play { height: 44px; padding: 0 22px; border-radius: var(--r-ctl); font-size: 14.5px; font-weight: 600; background: var(--accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px -10px rgba(255, 92, 26, 0.7); }
-.hero-play:hover, .home-banner .hero-play:hover { background: var(--accent-hi); color: #fff; }
-.hero-round, .hero-actions .hero-round { width: 44px; height: 44px; border-radius: var(--r-ctl); color: var(--text); }
+/* Banner buttons: a white Play, like the big streaming services, and glass round icons. */
+.hero-play, .home-banner .hero-play { height: 50px; padding: 0 28px; border-radius: var(--r-ctl); font-size: 16px; font-weight: 650; background: #fff; color: #0a0a0d; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6); }
+.hero-play:hover, .home-banner .hero-play:hover { background: #e6e6eb; color: #0a0a0d; }
+.hero-round, .hero-actions .hero-round { width: 50px; height: 50px; border-radius: var(--r-ctl); color: #fff; }
 .hero-round:hover { background: rgba(40, 40, 46, 0.7); border-color: transparent; transform: none; }
 .hero-arrows .hero-round { width: 40px; height: 40px; border-radius: 50%; }
 .hero-dots button.on { background: var(--text); }
@@ -1975,3 +1949,13 @@ select.input option { background: #18181b; }
 .invite-popup, .invite-panel { border-radius: var(--r-card); }
 .invite-search { border: none; }
 .field > .segmented, .panel > .segmented, .stack > .segmented { align-self: flex-start; max-width: 100%; }
+/* One radius scale: controls are 10px, small tags 7px (no stray pill shapes). */
+.search-field .input, .hero-top .input, .hero-top .btn.primary, .hero-secondary, .season-watch, .watch-party-count, .watch-menu .invite-btn { border-radius: var(--r-ctl); }
+.hero-top .segmented { border-radius: 12px; }
+.hero-top .segmented button, .library-switch a { border-radius: 9px; }
+.details-link, .wl-tag, .hero-badge, .reason-count, .discover-owned { border-radius: var(--r-chip); }
+.hero-badge { background: rgba(60, 207, 116, 0.14); color: var(--ok); }
+.hero-skel-button { border-radius: var(--r-ctl); }
+/* The title art runs a little below the hero: it must never catch clicks meant for the bar under it. */
+.title-hero-art { pointer-events: none; }
+.manage-bar { position: relative; z-index: 1; }

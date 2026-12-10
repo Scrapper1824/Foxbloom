@@ -1,13 +1,19 @@
 import { Api, OfflineError } from './api';
 import { defaultFetch, pickBase, type FetchFn } from './connection';
 import { loadState, saveState, setAvatar, type Profile } from './profiles';
-import type { AuthStatus } from './types';
+import type { Filters, WatchLinks } from './discover/data';
+import { emptyFilters } from './discover/data';
+import type { AuthStatus, MediaType } from './types';
 
 export interface SessionInfo {
   where: 'home' | 'away' | null;
   version: string | null;
   /** The address in use (for the person's picture); '' when the server could not be reached. */
   base: string;
+  /** The signed-in person's role (null when the status lists no one). */
+  role: 'admin' | 'user' | null;
+  /** Their requests wait for an admin's approval. */
+  needsApproval: boolean;
 }
 
 /**
@@ -18,7 +24,11 @@ export class Session {
   where: 'home' | 'away' | null = null;
   /** The Search screen's text, kept here so Back from a result finds it again. */
   searchQuery = '';
+  /** Discover's tab and filters, kept so Back from a title finds them again. */
+  discoverType: MediaType = 'movie';
+  discoverFilters: Record<MediaType, Filters> = { movie: emptyFilters(), show: emptyFilters(), anime: emptyFilters() };
   private api: Api | null = null;
+  private linksP: Promise<WatchLinks | null> | null = null;
   private picking: Promise<void> | null = null;
   private infoP: Promise<SessionInfo> | null = null;
 
@@ -78,11 +88,30 @@ export class Session {
             setAvatar(self.profile.userId, avatar);
             self.profile = { ...self.profile, avatar: avatar };
           }
-          return { where: self.where, version: st && st.version ? st.version : null, base: self.api ? self.api.base : '' };
+          const u = st && st.user;
+          return {
+            where: self.where,
+            version: st && st.version ? st.version : null,
+            base: self.api ? self.api.base : '',
+            role: u && u.role ? u.role : null,
+            needsApproval: !!(u && u.needsApproval),
+          };
         },
-        function () { self.infoP = null; return { where: self.where, version: null, base: '' }; },
+        function () { self.infoP = null; return { where: self.where, version: null, base: '', role: null, needsApproval: false }; },
       );
     }
     return this.infoP;
+  }
+
+  /** Which watchlist services the server has and the person has linked; null when it can't be read. Asked once per session. */
+  watchLinks(): Promise<WatchLinks | null> {
+    const self = this;
+    if (!this.linksP) {
+      this.linksP = this.get<WatchLinks>('/api/watchlist/links').then(
+        function (l) { return l || null; },
+        function () { self.linksP = null; return null; },
+      );
+    }
+    return this.linksP;
   }
 }

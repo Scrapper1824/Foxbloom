@@ -96,7 +96,7 @@ describe('Title', () => {
     act(() => {
       render(null, host);
     });
-    expect(removed).toBe(1);
+    expect(removed).toBe(2); // the menu bar's glass fill and the banner art
   });
 
   it('every top bar button works on the title page: Library opens the library', async () => {

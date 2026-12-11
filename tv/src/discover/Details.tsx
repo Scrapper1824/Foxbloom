@@ -9,7 +9,7 @@ import { titleScreen } from '../screens/Title';
 import { watchStatusScreen } from '../screens/WatchStatus';
 import { LANGUAGES, watchId, watchStatusLabel, type MediaInfo, type Rating, type SearchResult, type WatchItem, type WatchStatus } from './data';
 import { requestScreen } from './Request';
-import { useScrolled } from '../screens/useScrolled';
+import { useBannerScroll, useScrolled } from '../screens/useScrolled';
 import { NO_TRAILERS_KEY, trailerScreen } from './Trailer';
 
 export function detailsScreen(session: Session, r: SearchResult): Screen {
@@ -78,6 +78,7 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
   const root = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const scrolled = useScrolled(page, !!d);
+  useBannerScroll(page, !!d);
   useFocusWhenReady(root, !!d || !!error);
 
   if (error) return <div class="title-page" data-screen="details" ref={root}><TopBar session={session} /><LoadError message={error} onRetry={retry} /></div>;
@@ -117,10 +118,9 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
             {d.ratings.length > 0 && (
               <div class="details-ratings">
                 {d.ratings.map((g) => (
-                  <span key={g.source} class={'rating' + (g.pending ? ' pending' : '')}>
+                  <span key={g.source} class={'rating' + (g.pending ? ' pending' : '')} title={g.pending ? 'Not rated on ' + g.label + ' yet (too few votes)' : g.label + ' rating'}>
                     <span class={'rating-logo logo-' + g.source}>{RATING_LOGO[g.source]}</span>
                     <span class="rating-value">{g.value}</span>
-                    <span class="rating-label">{g.label}</span>
                   </span>
                 ))}
               </div>

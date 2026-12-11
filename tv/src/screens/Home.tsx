@@ -8,6 +8,7 @@ import { sized, shortEp, TYPE_LABEL, TYPES, type ContinueItem, type HomeData, ty
 import { openPlayer, titleScreen } from './Title';
 import { LoadError, useLoad } from './useLoad';
 import { useFocusWhenReady } from './useFocus';
+import { useBannerScroll } from './useScrolled';
 
 /** The Home screen for one person; pass an existing session to keep its chosen address. */
 export function homeScreen(profile: Session['profile'], fetchFn?: FetchFn, existing?: Session): Screen {
@@ -109,6 +110,7 @@ export function Home({ session }: { session: Session }) {
   useFocusWhenReady(content, !!data || !!error);
 
   const hero = data ? pickHero(data) : null;
+  useBannerScroll(content, hero ? hero.mediaId : 0);
   const empty = !!data && !hero && !data.recent.length;
   return (
     <div class="browse">

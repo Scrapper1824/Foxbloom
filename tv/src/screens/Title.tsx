@@ -6,7 +6,7 @@ import { Segmented } from '../components/Segmented';
 import { TopBar } from '../components/TopBar';
 import { LoadError, useLoad } from './useLoad';
 import { useFocusWhenReady } from './useFocus';
-import { useScrolled } from './useScrolled';
+import { useBannerScroll, useScrolled } from './useScrolled';
 import { playerScreen } from './Player';
 
 /** The one place that starts playback. */
@@ -59,6 +59,7 @@ export function Title({ session, mediaId }: { session: Session; mediaId: number 
   const page = useRef<HTMLDivElement>(null);
   const m = media.data;
   const scrolled = useScrolled(page, !!m);
+  useBannerScroll(page, !!m);
   // Watched marks are a nicety: wait for them, but never block the page on them.
   useFocusWhenReady(root, !!m && (!!prog.data || !!prog.error));
 

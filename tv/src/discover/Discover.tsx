@@ -5,6 +5,7 @@ import { Segmented } from '../components/Segmented';
 import { TopBar } from '../components/TopBar';
 import { LoadError, useLoad } from '../screens/useLoad';
 import { useFocusWhenReady } from '../screens/useFocus';
+import { useBannerScroll } from '../screens/useScrolled';
 import { titleScreen } from '../screens/Title';
 import type { Session } from '../session';
 import { sized, TYPE_LABEL, TYPES, type MediaType } from '../types';
@@ -86,6 +87,7 @@ export function Discover({ session }: { session: Session }) {
   };
   const hero = data && data.featured.length ? data.featured[0] : null;
   const image = hero ? sized(hero.backdrop || hero.poster, 'w1280') : null;
+  useBannerScroll(content, hero ? hero.title : '');
   return (
     <div class="browse" data-screen="discover">
       {image && <img class="ambient" src={sized(image, 'w300')!} alt="" />}

@@ -372,3 +372,44 @@ describe('Down from the menu bar', () => {
     expect(moveFocus('down', root)!.id).toBe('ok');
   });
 });
+
+describe('Left and Right in the menu bar', () => {
+  const box = (l: number, t: number, w: number, h: number) => () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h, x: l, y: t, toJSON() {} }) as DOMRect;
+  function bar() {
+    document.body.innerHTML =
+      '<div id="root"><header class="topbar"><button data-focusable id="home"></button><button data-focusable id="profile"></button></header>' +
+      '<div class="body"><button data-focusable id="beside"></button><button data-focusable id="after"></button></div></div>';
+    const root = document.getElementById('root')!;
+    const el = (id: string) => document.getElementById(id)!;
+    el('home').getBoundingClientRect = box(100, 20, 100, 60);
+    el('profile').getBoundingClientRect = box(1500, 20, 100, 60);
+    // Page buttons on the same line as the bar (a scrolled page's top) and off to its right and left.
+    el('beside').getBoundingClientRect = box(20, 30, 60, 40);
+    el('after').getBoundingClientRect = box(1700, 30, 60, 40);
+    document.querySelectorAll('[data-focusable]').forEach((b) => ((b as any).scrollIntoView = () => {}));
+    return { root, el };
+  }
+  it('Right on the last menu button stays put', () => {
+    const { root, el } = bar();
+    focusElement(el('profile'), root);
+    expect(moveFocus('right', root)).toBeNull();
+    expect(el('profile').classList.contains('focused')).toBe(true);
+  });
+  it('Left on the first menu button stays put', () => {
+    const { root, el } = bar();
+    focusElement(el('home'), root);
+    expect(moveFocus('left', root)).toBeNull();
+    expect(el('home').classList.contains('focused')).toBe(true);
+  });
+  it('still moves between menu buttons', () => {
+    const { root, el } = bar();
+    focusElement(el('home'), root);
+    expect(moveFocus('right', root)!.id).toBe('profile');
+  });
+  it('Right from a menu button never lands on a page button, even a scrolled page that sits beside it', () => {
+    const { root, el } = bar();
+    focusElement(el('profile'), root);
+    expect(moveFocus('right', root)).toBeNull();
+    expect(root.querySelector('.body .focused')).toBeNull();
+  });
+});

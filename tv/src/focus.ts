@@ -153,6 +153,8 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
     if (el === current) continue;
     if (stayIn && !stayIn.contains(el)) continue;
     if (hrow && !hrow.contains(el)) continue;
+    // Left and Right inside the menu bar stay in it: at its ends they do nothing, rather than reaching a page button.
+    if (sideways && bar && !bar.contains(el)) continue;
     if (round === 1) {
       const p = paneOf(el, area!);
       if (!p || p === myPane || !myPaneBox) continue;

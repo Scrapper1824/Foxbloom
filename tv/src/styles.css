@@ -264,7 +264,7 @@ html.video-on, html.video-on body { background: transparent; }
 .topbar.over + .browse-body { margin-top: 69px; } /* 69px = the floating bar's height below its 54px top padding (the nav row): change together with .topbar / .topbar.over, and the two rules below */
 .topbar.over + .browse-body .banner { height: 489px; }
 .topbar.over + .browse-body .banner-text { padding-top: 101px; }
-.topbar.over.scrolled { background: var(--glass); box-shadow: 0 1px 0 var(--glass-edge), 0 12px 32px rgba(0, 0, 0, 0.4); } /* the title page has scrolled under the bar */
+.topbar.over.scrolled { background: rgba(7, 7, 10, 0.94); box-shadow: 0 1px 0 var(--glass-edge), 0 12px 32px rgba(0, 0, 0, 0.4); } /* the title page has scrolled under the bar */
 .topbar.over { position: absolute; top: 0; left: 0; z-index: 2; width: 1920px; padding: 54px 96px 0; background: transparent; }
 /* A small copy of the artwork, scaled up to cover (so soft by itself, no blur filter), behind everything on its own layer. Never animated. */
 .ambient { position: fixed; top: 0; left: 0; z-index: 0; width: 1920px; height: 1080px; object-fit: cover; opacity: 0.35; -webkit-transform: translateZ(0) scale(1.2); transform: translateZ(0) scale(1.2); pointer-events: none; }
@@ -359,7 +359,7 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .btn.disabled { opacity: 0.5; }
 
 /* Stage 2 list pages (Requests, Downloads, History): the page scrolls under the floating menu bar like the title page. */
-.list-body h1 { margin: 0 0 8px; font-size: 56px; }
+.list-body h1 { margin: 32px 0 8px; font-size: 56px; }
 .list-intro { margin: 0 0 16px; }
 .list-heading { margin: 24px 0 8px; font-size: 36px; color: var(--muted); }
 .list-row-open { display: flex; flex: 1; align-items: center; min-width: 0; padding: 0; font: inherit; text-align: left; color: inherit; background: transparent; border: 4px solid transparent; border-radius: var(--r-card); }

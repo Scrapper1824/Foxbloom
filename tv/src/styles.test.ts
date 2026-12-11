@@ -115,10 +115,12 @@ describe('ambient background', () => {
 });
 
 describe('menu bar over a scrolled title page', () => {
-  it('gets the glass fill (a more specific rule than the transparent floating bar)', () => {
+  it('gets a nearly opaque page-colour fill (Chromium 47 has no blur, so art must not show through) and keeps its bottom border', () => {
     const i = css.indexOf('\n.topbar.over.scrolled {');
     expect(i).toBeGreaterThan(-1);
-    expect(css.slice(i, css.indexOf('}', i))).toContain('background: var(--glass)');
+    const b = css.slice(i, css.indexOf('}', i));
+    expect(b).toContain('background: rgba(7, 7, 10, 0.94)');
+    expect(b).toContain('0 1px 0 var(--glass-edge)');
   });
 });
 
@@ -217,5 +219,20 @@ describe('menu bar with a long name', () => {
     expect(name).toMatch(/max-width: \d+px/);
     expect(name).toContain('overflow: hidden');
     expect(name).toContain('text-overflow: ellipsis');
+  });
+});
+
+describe('list pages and disabled buttons', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  it('dims a disabled button', () => {
+    expect(body('.btn.disabled')).toContain('opacity: 0.5');
+  });
+  it('starts the list heading below the focused menu icon label (which hangs to about y 165)', () => {
+    const m = /margin: (\d+)px 0 8px/.exec(body('.list-body h1'));
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBeGreaterThanOrEqual(28);
   });
 });

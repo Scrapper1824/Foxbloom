@@ -37,6 +37,8 @@ export class Session {
   /** The Watchlist's status tab and type filter, kept so Back from a title finds them again. */
   watchStatus: WatchStatus = 'watching';
   watchType: MediaType | 'all' = 'all';
+  /** Statistics: the range shown (days; 0 = all time), kept so Back from a title finds it again. */
+  statsDays = 30;
   /** Result pages already loaded, by the path of page 1: Back from a title finds every page again without asking. */
   resultPages: Record<string, Page[]> = {};
   /** The grids whose pages are kept, oldest first (only the last RESULT_GRIDS are). */

@@ -477,3 +477,30 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .totp-text { flex: 1; min-width: 0; margin-left: 48px; }
 .totp-key { margin: 4px 0 16px; font-size: 40px; letter-spacing: 2px; color: var(--text); }
 .totp-actions > * + * { margin-left: 16px; }
+
+/* Stage 3: Statistics. */
+.stats-range { margin: 8px 0 16px; }
+.stats-tiles { display: flex; margin: 8px 0 16px; }
+.stats-tile { flex: 1; padding: 16px 24px; background: var(--fill); border-radius: var(--r-ctl); box-shadow: 0 0 0 1px var(--line); }
+.stats-tile + .stats-tile { margin-left: 16px; }
+.stats-tile span { display: block; font-size: 22px; color: var(--muted); }
+.stats-tile strong { display: block; font-size: 40px; }
+.stats-card { margin: 8px 0 16px; }
+.chart { position: relative; padding-top: 4px; }
+.chart-top { position: absolute; top: 0; left: 0; font-size: 20px; color: var(--faint); }
+.chart-lines { display: block; width: 100%; height: 200px; margin-top: 24px; }
+.chart-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 20px; color: var(--muted); }
+.chart-legend { display: flex; flex-wrap: wrap; margin: 4px 0 8px; font-size: 24px; color: var(--muted); }
+.chart-legend-item { margin-right: 32px; }
+.chart-legend-item i { display: inline-block; width: 18px; height: 18px; margin-right: 10px; vertical-align: -2px; border-radius: 4px; }
+.day-bars { display: flex; align-items: flex-end; height: 200px; margin-top: 24px; border-bottom: 2px solid #2a2a30; }
+.day-col { display: flex; flex: 1; flex-direction: column-reverse; height: 100%; margin: 0 1px; }
+.day-seg { display: block; width: 100%; margin-top: 1px; border-radius: 2px; }
+.storage-drive { margin: 8px 0 16px; }
+.storage-head { display: flex; justify-content: space-between; font-size: 26px; }
+.storage-free { color: var(--muted); }
+.storage-bar { display: flex; height: 18px; margin: 6px 0; overflow: hidden; background: rgba(255, 255, 255, 0.08); border-radius: 9px; }
+.storage-media { display: block; height: 100%; background: #3987e5; }
+.storage-other { display: block; height: 100%; background: #6b7283; }
+.storage-drive.low .storage-free { color: var(--danger); }
+.storage-legend { font-size: 22px; color: var(--muted); }

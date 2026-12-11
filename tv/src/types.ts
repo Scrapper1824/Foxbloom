@@ -274,3 +274,24 @@ export interface Settings {
   trickplay: boolean;
   autoCheckUpdates: boolean;
 }
+
+/** /api/stats (admins), copied from web/src/api.ts. */
+export interface StatsReport {
+  days: number;
+  from: string;
+  to: string;
+  since: string | null;
+  totals: { watchSeconds: number; viewers: number; streamedBytes: number; torrentDown: number; torrentUp: number };
+  daily: { day: string; streamed: number; torrentDown: number; torrentUp: number; watch: Record<string, number> }[];
+  people: { key: string; name: string; seconds: number; bytes: number; lastWatched: string | null }[];
+  top: { mediaId: number; title: string; type: MediaType; poster: string | null; seconds: number; viewers: number }[];
+}
+
+/** /api/system/storage: one library drive. */
+export interface DriveUsage {
+  label: string;
+  totalBytes: number;
+  freeBytes: number;
+  mediaBytes: number;
+  libraries: string[];
+}

@@ -67,10 +67,10 @@ describe('TopBar', () => {
 
   const icons = () => (Array.prototype.slice.call(host.querySelectorAll('.nav-icon')) as HTMLElement[]);
 
-  it('shows Requests, Downloads, History and Settings icons to an admin, each with its name', async () => {
+  it('shows Requests, Downloads, History, Statistics and Settings icons to an admin, each with its name', async () => {
     await mount('home', { role: 'admin' });
-    expect(icons().map((b) => b.getAttribute('data-key'))).toEqual(['nav-requests', 'nav-downloads', 'nav-history', 'nav-settings']);
-    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Requests', 'Downloads', 'History', 'Settings']);
+    expect(icons().map((b) => b.getAttribute('data-key'))).toEqual(['nav-requests', 'nav-downloads', 'nav-history', 'nav-stats', 'nav-settings']);
+    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Requests', 'Downloads', 'History', 'Statistics', 'Settings']);
   });
 
   it('shows a plain user Downloads, History and Settings (their Account page) only', async () => {

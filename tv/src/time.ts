@@ -33,3 +33,19 @@ export function formatRate(bytesPerSecond: number): string {
   if (kb >= 1024) return (bytesPerSecond / Math.pow(1024, 2)).toFixed(1) + ' MB/s'; // not '1024 KB/s'
   return kb + ' KB/s';
 }
+
+/** Statistics sizes: "812 MB", "3.6 GB", "1.2 TB". */
+export function formatBytes(b: number): string {
+  if (b >= 1e12) return (b / 1e12).toFixed(b >= 1e13 ? 0 : 1) + ' TB';
+  if (b >= 1e9) return (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) + ' GB';
+  if (b >= 1e6) return Math.round(b / 1e6) + ' MB';
+  if (b > 0) return Math.max(1, Math.round(b / 1e3)) + ' KB';
+  return '0';
+}
+
+/** Statistics durations: "3.5 h", "40 min", "<1 min". */
+export function formatHours(s: number): string {
+  if (s >= 3600) return (s / 3600).toFixed(s >= 36000 ? 0 : 1) + ' h';
+  if (s >= 60) return Math.round(s / 60) + ' min';
+  return s > 0 ? '<1 min' : '0';
+}

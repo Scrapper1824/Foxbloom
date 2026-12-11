@@ -29,4 +29,37 @@ describe('Segmented', () => {
     act(() => btns[1].click());
     expect(onPick).toHaveBeenCalledWith('show');
   });
+
+  it('entering the row from outside puts the focus on the current option; moving inside it does not', async () => {
+    const { focusElement } = await import('../focus');
+    act(() => {
+      render(
+        <div>
+          <button data-focusable data-key="above">above</button>
+          <Segmented id="days" options={[['7', '7 days'], ['30', '30 days'], ['90', '90 days']]} value="30" onPick={() => {}} />
+        </div>,
+        host,
+      );
+    });
+    const key = (k: string) => host.querySelector<HTMLElement>('[data-key="' + k + '"]')!;
+    act(() => focusElement(key('above'), host));
+    const down = () => window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode: 40 }));
+    const right = () => window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode: 39 }));
+    act(() => {
+      down();
+      focusElement(key('days:7'), host); // Down from above lands on the nearest option
+    });
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('days:30');
+    act(() => {
+      right();
+      focusElement(key('days:90'), host); // Right inside the row
+    });
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('days:90');
+    act(() => focusElement(key('above'), host));
+    act(() => {
+      right();
+      focusElement(key('days:7'), host); // sideways into the row keeps the nearest option
+    });
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('days:7');
+  });
 });

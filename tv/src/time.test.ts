@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSize, timeAgo, timeLeft } from './time';
+import { formatRate, formatSize, timeAgo, timeLeft } from './time';
 
 describe('time helpers', () => {
   const now = Date.UTC(2026, 11, 11, 12, 0, 0);
@@ -22,5 +22,9 @@ describe('time helpers', () => {
     expect(formatSize(null)).toBe('—');
     expect(formatSize(700 * 1024 * 1024)).toBe('700 MB');
     expect(formatSize(1.5 * 1024 * 1024 * 1024)).toBe('1.50 GB');
+  });
+  it('formatRate', () => {
+    expect(formatRate(3.2 * 1024 * 1024)).toBe('3.2 MB/s');
+    expect(formatRate(850 * 1024)).toBe('850 KB/s');
   });
 });

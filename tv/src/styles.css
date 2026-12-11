@@ -363,3 +363,11 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .list-row-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .list-row-note { flex: none; font-size: 24px; color: var(--muted); }
 .list-row-error { display: block; margin-top: 4px; font-size: 24px; color: var(--danger); white-space: normal; }
+.dl-line { display: flex; align-items: center; margin-top: 8px; font-size: 24px; color: var(--muted); }
+.dl-line > * + * { margin-left: 24px; }
+.dl-progress { display: flex; flex: none; align-items: center; }
+.dl-bar { width: 360px; height: 14px; overflow: hidden; background: rgba(255, 255, 255, 0.1); border-radius: 7px; }
+.dl-fill { display: block; height: 100%; background: var(--accent); border-radius: 7px; }
+.dl-pct { width: 130px; margin-left: 16px; color: var(--text); }
+.dl-meta { white-space: nowrap; }
+.dl-chip { flex: none; padding: 2px 16px; color: var(--muted); background: var(--fill-hover); border-radius: var(--r-chip); }

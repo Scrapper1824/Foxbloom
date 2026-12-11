@@ -1,3 +1,5 @@
+import type { ComponentChildren } from 'preact';
+
 export type BadgeTone = 'ok' | 'warn' | 'danger' | 'muted' | 'info';
 
 export interface RowAction {
@@ -18,6 +20,8 @@ export interface ListRowProps {
   badgeNote?: string;
   /** A poster at the left: its address, or null for the first letter of the title; omitted for no poster. */
   image?: string | null;
+  /** More lines under the sub line (Downloads: the progress bar). */
+  extra?: ComponentChildren;
   /** A red line under the sub line (a failed action's message). */
   error?: string;
   /** OK on the row's body. A row with action buttons gets a focusable body only when this is given. */
@@ -26,13 +30,14 @@ export interface ListRowProps {
 }
 
 /** A list row in the section look: title, a muted line under it, an optional status badge, and its actions as buttons on the right. */
-export function ListRow({ id, focusKey, title, sub, badge, badgeNote, image, error, onOpen, actions }: ListRowProps) {
+export function ListRow({ id, focusKey, title, sub, badge, badgeNote, image, extra, error, onOpen, actions }: ListRowProps) {
   const body = (
     <>
       {image !== undefined && <span class="list-row-poster">{image ? <img src={image} alt="" /> : <span>{title.slice(0, 1)}</span>}</span>}
       <span class="list-row-main">
         <span class="list-row-title">{title}</span>
         {sub && <span class="list-row-sub">{sub}</span>}
+        {extra}
         {error && <span class="list-row-error">{error}</span>}
       </span>
       {badge && <span class={'badge ' + badge.tone}>{badge.text}</span>}

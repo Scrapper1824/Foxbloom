@@ -26,3 +26,10 @@ export function timeLeft(seconds: number): string {
   const d = Math.round(seconds / 86400);
   return d + ' day' + (d === 1 ? '' : 's');
 }
+
+/** A speed: '3.2 MB/s', '850 KB/s'. */
+export function formatRate(bytesPerSecond: number): string {
+  const mb = bytesPerSecond / Math.pow(1024, 2);
+  if (mb >= 1) return mb.toFixed(1) + ' MB/s';
+  return Math.max(1, Math.round(bytesPerSecond / 1024)) + ' KB/s';
+}

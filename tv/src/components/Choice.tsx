@@ -10,7 +10,10 @@ export interface ChoiceOptions {
   focus?: number;
 }
 
-/** A small dialog: a title, an optional message and one full-width button per choice. Picking closes it, then runs the choice; Back closes it. */
+/** A small dialog: a title, an optional message and one full-width button per choice. Picking closes it, then runs the choice; Back closes it.
+ *
+ * Timing contract: the dialog is popped first and `onPick` is called one macrotask later (so it may push a screen with the right
+ * focus saved). Callers must not touch state of the dialog from `onPick`, and tests need `settle()` after a pick. */
 export const choiceScreen = (opts: ChoiceOptions): Screen => ({ name: 'choice', render: () => <Choice {...opts} /> });
 
 function Choice({ title, message, choices, focus }: ChoiceOptions) {

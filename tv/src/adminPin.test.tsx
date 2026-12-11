@@ -137,6 +137,18 @@ describe('withAdminPin', () => {
     expect(host.textContent).toContain('PIN for ann');
   });
 
+  it('keeps the lockout when the PIN screen is left and opened again', async () => {
+    await mount(setPin(plain, '1234'));
+    await go();
+    for (let i = 0; i < 5; i++) await digits('9999');
+    expect(host.textContent).toContain('Too many tries');
+    await back();
+    await go();
+    await digits('1234'); // the right PIN, but the lock is still on
+    expect(ran).toBe(0);
+    expect(host.textContent).toContain('Too many tries');
+  });
+
   it('forgetAdminPin makes the next call ask', async () => {
     await mount(setPin(plain, '1234'));
     await go();

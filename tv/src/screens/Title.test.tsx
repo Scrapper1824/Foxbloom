@@ -3,6 +3,9 @@ import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app';
 import { saveState, type Profile } from '../profiles';
+import { forgetAdminPin } from '../adminPin';
+import { setPin } from '../pin';
+import { useNav } from '../app';
 import { failWith, routeFetch, settle } from '../testing';
 import { focusElement } from '../focus';
 import { Session } from '../session';
@@ -312,5 +315,157 @@ describe('Title manage bar', () => {
     expect(host.querySelector('.manage-error')!.textContent).toBe('Your requests need an admin approval');
     expect(byKey('monitor').classList.contains('focused')).toBe(true);
     expect(byKey('monitor').getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('Title remove', () => {
+  const pinned: Profile = setPin({ ...profile }, '1234');
+  let host: HTMLElement;
+  beforeEach(() => {
+    localStorage.clear();
+    forgetAdminPin();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+  });
+  afterEach(() => {
+    act(() => {
+      render(null, host);
+    });
+    host.remove();
+  });
+  const movie = {
+    id: 7, type: 'movie', title: 'Dune', year: 2021, poster: null, backdrop: null, overview: '', status: null, has_file: true, episodeCount: 0, episodeFileCount: 0,
+    season_names: {}, episodes: [], monitored: true, anime_audio: null, root_folder: 'D:\\Movies', folder_name: 'Dune (2021)', file_path: null,
+    search: { running: false, step: null, message: null, finishedAt: null }, play: null,
+  };
+  const MB = 1024 * 1024;
+
+  function Base({ session }: { session: Session }) {
+    const nav = useNav();
+    return (
+      <button data-focusable data-key="open" onClick={() => nav.push(titleScreen(session, 7))}>
+        Open Dune
+      </button>
+    );
+  }
+  const mount = async (routes: Record<string, unknown>) => {
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [pinned] });
+    const net = routeFetch({
+      '/api/auth/status': { user: { role: 'admin' } }, '/api/media/7': movie, '/api/play/progress/7': {}, '/api/media/7/files': { count: 3, bytes: 1500 * MB, folders: ['D:\\Movies\\Dune (2021)'] }, ...routes,
+    });
+    const session = new Session(pinned, net.fetchFn);
+    await act(async () => {
+      render(<App initial={{ name: 'base', render: () => <Base session={session} /> }} />, host);
+    });
+    await settle();
+    await press(byKey('open'));
+    return net;
+  };
+  const byKey = (k: string) => host.querySelector('[data-key="' + k + '"]') as HTMLElement;
+  const press = async (el: HTMLElement) => {
+    await act(async () => {
+      focusElement(el, host);
+      el.click();
+    });
+    await settle();
+  };
+  const digits = async (pin: string) => {
+    for (const d of pin.split('')) {
+      await act(async () => {
+        (Array.prototype.slice.call(host.querySelectorAll('.pin-key')) as HTMLElement[]).filter((b) => b.textContent === d)[0].click();
+      });
+    }
+    await settle();
+  };
+  const back = async () => {
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode: 10009 }));
+    });
+    await settle();
+  };
+  const deletes = (net: { requests: { method: string; path: string }[] }) => net.requests.filter((r) => r.method === 'DELETE').map((r) => r.path);
+  const labels = () => (Array.prototype.slice.call(host.querySelectorAll('.choice-btn')) as HTMLElement[]).map((b) => b.textContent);
+
+  it('Remove looks at the files, then offers three choices with "Keep it" focused', async () => {
+    const net = await mount({});
+    await press(byKey('remove'));
+    expect(net.calls).toContain('/api/media/7/files');
+    expect(host.querySelector('h2')!.textContent).toBe('Remove Dune?');
+    expect(host.querySelector('.choice-message')!.textContent).toBe('3 files, 1.46 GB on disk');
+    expect(labels()).toEqual(['Remove from Foxbloom', 'Remove and delete files', 'Keep it']);
+    expect(host.querySelector('.choice-btn.danger')!.textContent).toBe('Remove and delete files');
+    expect(host.querySelector('.choice-btn.focused')!.textContent).toBe('Keep it');
+    await press(host.querySelector('.choice-btn.focused') as HTMLElement);
+    expect(deletes(net)).toEqual([]);
+    expect(host.querySelector('.title-page')).not.toBeNull();
+  });
+
+  it('a title with no files on disk does not offer to delete them', async () => {
+    await mount({ '/api/media/7/files': { count: 0, bytes: 0, folders: [] } });
+    await press(byKey('remove'));
+    expect(labels()).toEqual(['Remove from Foxbloom', 'Keep it']);
+    expect(host.querySelector('.choice-message')!.textContent).toBe('No files on disk');
+  });
+
+  it('Remove from Foxbloom asks for the PIN, deletes without the files, and leaves the page for good', async () => {
+    const net = await mount({ 'DELETE /api/media/7?deleteFiles=false': {} });
+    await press(byKey('remove'));
+    await press(host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    expect(host.textContent).toContain('PIN for ann');
+    expect(deletes(net)).toEqual([]);
+    await digits('1234');
+    expect(deletes(net)).toEqual(['/api/media/7?deleteFiles=false']);
+    expect(host.querySelector('.title-page')).toBeNull();
+    expect(byKey('open')).not.toBeNull();
+    await back(); // Back from the screen underneath: not the removed title
+    expect(host.querySelector('.title-page')).toBeNull();
+  });
+
+  it('Remove and delete files sends deleteFiles=true (no PIN again within 10 minutes)', async () => {
+    const net = await mount({ 'DELETE /api/media/7?deleteFiles=true': {} });
+    await press(byKey('remove'));
+    await press(host.querySelectorAll('.choice-btn')[1] as HTMLElement);
+    await digits('1234');
+    expect(deletes(net)).toEqual(['/api/media/7?deleteFiles=true']);
+  });
+
+  it("when some files couldn't be deleted, says which after the page has gone", async () => {
+    await mount({ 'DELETE /api/media/7?deleteFiles=true': { errors: ['D:\\Movies\\Dune.mkv: in use', 'D:\\Movies\\Dune.srt: denied'] } });
+    await press(byKey('remove'));
+    await press(host.querySelectorAll('.choice-btn')[1] as HTMLElement);
+    await digits('1234');
+    expect(host.querySelector('.title-page')).toBeNull();
+    expect(host.querySelector('h2')!.textContent).toBe("Removed, but some files couldn't be deleted");
+    expect(host.querySelector('.choice-message')!.textContent).toBe('D:\\Movies\\Dune.mkv: in use\nD:\\Movies\\Dune.srt: denied');
+    expect(labels()).toEqual(['OK']);
+    await press(host.querySelector('.choice-btn') as HTMLElement);
+    expect(host.querySelector('.choice-btn')).toBeNull();
+    expect(byKey('open')).not.toBeNull();
+  });
+
+  it("when removing fails, the title page stays and shows the server's message", async () => {
+    await mount({ 'DELETE /api/media/7?deleteFiles=false': failWith(500, { error: 'Could not remove it' }) });
+    await press(byKey('remove'));
+    await press(host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    await digits('1234');
+    expect(host.querySelector('.title-page')).not.toBeNull();
+    expect(host.querySelector('.manage-error')!.textContent).toBe('Could not remove it');
+    expect(byKey('remove').classList.contains('focused')).toBe(true);
+  });
+
+  it('a failing file check shows its message and offers nothing', async () => {
+    await mount({ '/api/media/7/files': failWith(500, { error: 'Cannot read the folder' }) });
+    await press(byKey('remove'));
+    expect(host.querySelector('.choice-btn')).toBeNull();
+    expect(host.querySelector('.manage-error')!.textContent).toBe('Cannot read the folder');
+  });
+
+  it('Back on the PIN screen cancels the removal', async () => {
+    const net = await mount({});
+    await press(byKey('remove'));
+    await press(host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    await back();
+    expect(deletes(net)).toEqual([]);
+    expect(host.querySelector('.title-page')).not.toBeNull();
   });
 });

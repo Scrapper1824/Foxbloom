@@ -333,7 +333,7 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 /* Stage 2: choice dialog, status badges, list rows. */
 .choice-panel { display: flex; flex-direction: column; width: 900px; padding: 48px 56px; }
 .choice-panel h2 { margin: 0 0 8px; }
-.choice-message { margin: 0 0 24px; }
+.choice-message { margin: 0 0 24px; white-space: pre-line; }
 .choice-btn { width: 100%; margin-top: 16px; text-align: center; }
 .btn.danger { color: var(--danger); }
 .btn.danger.focused { background: var(--accent); color: var(--accent-ink); }

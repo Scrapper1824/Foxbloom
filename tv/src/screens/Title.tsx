@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useNav, type Nav, type Screen } from '../app';
 import type { Session, SessionInfo } from '../session';
+import { formatSize } from '../time';
 import { sized, type Episode, type MediaDetail, type PlayItem, type Progress } from '../types';
+import { withAdminPin } from '../adminPin';
+import { choiceScreen } from '../components/Choice';
 import { Segmented } from '../components/Segmented';
 import { ToggleChip } from '../components/ToggleChip';
 import { TopBar } from '../components/TopBar';
 import { LoadError } from './useLoad';
 import { usePoll } from './usePoll';
 import { ActionState, useActionState } from './actionState';
+import { peekPendingFocus, setPendingFocus } from '../restore';
 import { useFocusWhenReady } from './useFocus';
 import { useBannerScroll, useScrolled } from './useScrolled';
 import { playerScreen } from './Player';
@@ -90,8 +94,24 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   const m = media.data;
   const scrolled = useScrolled(page, !!m);
   useBannerScroll(page, !!m);
+  // The control with the focus is kept with the screen: the page is covered (PIN, dialogs) and comes back as a new instance,
+  // possibly still loading when the next screen is pushed, so the key saved by the stack can be missing.
+  useEffect(() => {
+    const el = page.current;
+    if (!el) return;
+    const onFocus = (e: Event) => {
+      const t = e.target as HTMLElement;
+      if (root.current && root.current.contains(t)) act.focusKey = t.getAttribute('data-key');
+    };
+    el.addEventListener('foxfocus', onFocus);
+    return () => el.removeEventListener('foxfocus', onFocus);
+  }, [!!m]);
+  const ready = !!m && (!!prog.data || !!prog.error);
+  useLayoutEffect(() => {
+    if (ready && !peekPendingFocus() && act.focusKey) setPendingFocus(act.focusKey);
+  }, [ready]);
   // Watched marks are a nicety: wait for them, but never block the page on them.
-  useFocusWhenReady(root, !!m && (!!prog.data || !!prog.error));
+  useFocusWhenReady(root, ready);
 
   if (media.error) return <div class="title-page" ref={root}><LoadError message={media.error} onRetry={media.retry} /></div>;
   if (!m) return <div class="title-page" ref={root}><p class="loading">Loading…</p></div>;
@@ -113,8 +133,42 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   const searching = searchState.running || !!act.busy.search;
   const recent = !!searchState.finishedAt && Date.now() - new Date(searchState.finishedAt).getTime() < NOTICE_MS;
   const showNotice = !searchState.running && !!searchState.message && recent && dismissed !== searchState.finishedAt;
-  const run = (key: string, work: () => Promise<unknown>) => act.run(nav, session, key, work);
+  const run = (key: string, work: () => Promise<unknown>, reload: boolean = true) => act.run(nav, session, key, work, reload);
   const patch = (key: string, body: object) => run(key, () => session.send('PATCH', '/api/media/' + m.id, body));
+  /** Remove: look at what is on disk, ask what to do, then (behind the PIN) remove it and leave this page. */
+  const askRemove = () => {
+    const ask = (f: { count: number; bytes: number }) => {
+      const choices: { label: string; danger?: boolean; onPick: () => void }[] = [{ label: 'Remove from Foxbloom', onPick: () => doRemove(false) }];
+      if (f.count > 0) choices.push({ label: 'Remove and delete files', danger: true, onPick: () => doRemove(true) });
+      choices.push({ label: 'Keep it', onPick: () => {} });
+      nav.push(
+        choiceScreen({
+          title: 'Remove ' + m.title + '?',
+          message: f.count > 0 ? f.count + (f.count === 1 ? ' file, ' : ' files, ') + formatSize(f.bytes) + ' on disk' : 'No files on disk',
+          choices,
+          focus: choices.length - 1,
+        }),
+      );
+    };
+    run('remove', () => session.get<{ count: number; bytes: number }>('/api/media/' + m.id + '/files').then(ask), false);
+  };
+  const doRemove = (deleteFiles: boolean) =>
+    withAdminPin(nav, session, () =>
+      act.run(
+        nav,
+        session,
+        'remove',
+        () =>
+          session.send<{ errors?: string[] }>('DELETE', '/api/media/' + m.id + '?deleteFiles=' + deleteFiles).then((r) => {
+            // The title is gone: this page goes with it, so Back never returns to it.
+            nav.pop();
+            if (r && r.errors && r.errors.length) {
+              setTimeout(() => nav.push(choiceScreen({ title: "Removed, but some files couldn't be deleted", message: r.errors!.join('\n'), choices: [{ label: 'OK', onPick: () => {} }] })), 0);
+            }
+          }),
+        false,
+      ),
+    );
   const manageErrors = ['monitor', 'audio', 'search', 'refresh', 'remove'].map((k) => act.errors[k]).filter(Boolean);
   const where = m.type === 'movie' && m.file_path ? m.file_path : (m.root_folder || '') + '\\' + (m.folder_name || '');
   return (
@@ -188,7 +242,7 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
               Refresh info
             </button>
             {isAdmin && (
-              <button data-focusable data-key="remove" class="btn small danger" onClick={() => {}}>
+              <button data-focusable data-key="remove" aria-disabled={act.busy.remove ? 'true' : undefined} class={'btn small danger' + (act.busy.remove ? ' disabled' : '')} onClick={() => !act.busy.remove && askRemove()}>
                 Remove
               </button>
             )}

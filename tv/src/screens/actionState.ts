@@ -16,9 +16,14 @@ export class ActionState {
   /** Set by the mounted instance of the screen (cleared when it goes). */
   update: (() => void) | null = null;
   reload: (() => void) | null = null;
+  /** The control that last had the focus on the screen (the Title page), so a new instance can give it back. */
+  focusKey: string | null = null;
 
-  /** Runs `work` for the row `key`: marks it busy, then reloads the list, or keeps the server's message for that row. */
-  run(nav: Nav, session: Session, key: string, work: () => Promise<unknown>): void {
+  /**
+   * Runs `work` for the row `key`: marks it busy, then reloads the screen's data (unless `reload` is false: the work already
+   * took the screen elsewhere), or keeps the server's message for that row.
+   */
+  run(nav: Nav, session: Session, key: string, work: () => Promise<unknown>, reload: boolean = true): void {
     if (this.busy[key]) return;
     this.busy[key] = true;
     delete this.errors[key];
@@ -27,7 +32,7 @@ export class ActionState {
       () => {
         delete this.busy[key];
         if (this.update) this.update();
-        if (this.reload) this.reload();
+        if (reload && this.reload) this.reload();
       },
       (e) => {
         delete this.busy[key];

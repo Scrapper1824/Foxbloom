@@ -5,6 +5,8 @@ import type { Filters, Page, WatchLinks, WatchStatus } from './discover/data';
 import { emptyFilters } from './discover/data';
 import type { AuthStatus, MediaType } from './types';
 
+const RESULT_GRIDS = 5;
+
 export interface SessionInfo {
   where: 'home' | 'away' | null;
   version: string | null;
@@ -32,6 +34,8 @@ export class Session {
   watchType: MediaType | 'all' = 'all';
   /** Result pages already loaded, by the path of page 1: Back from a title finds every page again without asking. */
   resultPages: Record<string, Page[]> = {};
+  /** The grids whose pages are kept, oldest first (only the last RESULT_GRIDS are). */
+  private resultOrder: string[] = [];
   private api: Api | null = null;
   private linksP: Promise<WatchLinks | null> | null = null;
   private picking: Promise<void> | null = null;
@@ -106,6 +110,15 @@ export class Session {
       );
     }
     return this.infoP;
+  }
+
+  /** Keeps the pages of one result grid for Back, dropping the oldest grid once more than 5 are kept. */
+  keepPages(firstPath: string, pages: Page[]): void {
+    const at = this.resultOrder.indexOf(firstPath);
+    if (at >= 0) this.resultOrder.splice(at, 1);
+    this.resultOrder.push(firstPath);
+    this.resultPages[firstPath] = pages;
+    while (this.resultOrder.length > RESULT_GRIDS) delete this.resultPages[this.resultOrder.shift()!];
   }
 
   /**

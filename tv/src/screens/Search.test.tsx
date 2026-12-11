@@ -166,8 +166,16 @@ describe('Search', () => {
       expect(discoverCalls(calls)).toEqual([]);
     });
 
-    it('a failed search keeps the library results and shows the error in place of the new titles', async () => {
-      await setup({ '/api/discover/search?type=movie&q=dune': 500, '/api/discover/search?type=show&q=dune': [], '/api/discover/search?type=anime&q=dune': [] });
+    it('one failed type does not hide the others: the rows that answered still show, with no error', async () => {
+      await setup({ '/api/discover/search?type=movie&q=dune': 500, '/api/discover/search?type=show&q=dune': [found('show', 'Dune Show')], '/api/discover/search?type=anime&q=dune': [] });
+      await type('dune', 0);
+      await advance(600);
+      expect(titles()).toEqual(['In your library', 'Shows']);
+      expect(host.querySelector('.load-error')).toBeNull();
+    });
+
+    it('when all three types fail it keeps the library results and shows the error in place of the new titles', async () => {
+      await setup({ '/api/discover/search?type=movie&q=dune': 500, '/api/discover/search?type=show&q=dune': 500, '/api/discover/search?type=anime&q=dune': 500 });
       await type('dune', 0);
       await advance(600);
       expect(titles()).toEqual(['In your library']);

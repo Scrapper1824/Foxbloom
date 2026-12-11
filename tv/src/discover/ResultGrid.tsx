@@ -39,7 +39,7 @@ export function ResultGrid({ session, gridId, path, empty, autoFocus }: { sessio
   }, [firstPath]);
 
   const pages = restored ? restored.concat(more) : first.data ? [first.data].concat(more) : [];
-  if (pages.length) session.resultPages[firstPath] = pages;
+  if (pages.length) session.keepPages(firstPath, pages);
   const last = pages.length ? pages[pages.length - 1] : null;
   const items = mergePages(pages);
 

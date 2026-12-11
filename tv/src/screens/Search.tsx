@@ -57,11 +57,20 @@ export function Search({ session }: { session: Session }) {
     if (!q) return;
     let live = true;
     const timer = setTimeout(() => {
-      const ask = (type: MediaType) => session.get<SearchResult[]>('/api/discover/search?type=' + type + '&q=' + encodeURIComponent(q));
-      Promise.all([ask('movie'), ask('show'), ask('anime')]).then(
-        (r) => live && setDiscovered({ for: q, found: { movie: r[0] || [], show: r[1] || [], anime: r[2] || [] }, error: null }),
-        (e) => live && setDiscovered({ for: q, found: null, error: e instanceof OfflineError ? "Can't reach Foxbloom" : 'Something went wrong: ' + (e && e.message ? e.message : 'try again') }),
-      );
+      // Each type answers (or fails) on its own: the rows that came back show; the error only when none did.
+      type Answer = { items: SearchResult[]; error: any; failed: boolean };
+      const ask = (type: MediaType): Promise<Answer> =>
+        session.get<SearchResult[]>('/api/discover/search?type=' + type + '&q=' + encodeURIComponent(q)).then(
+          (items) => ({ items: items || [], error: null, failed: false }),
+          (error) => ({ items: [], error: error, failed: true }),
+        );
+      Promise.all([ask('movie'), ask('show'), ask('anime')]).then((r) => {
+        if (!live) return;
+        if (r[0].failed && r[1].failed && r[2].failed) {
+          const e = r[0].error;
+          setDiscovered({ for: q, found: null, error: e instanceof OfflineError ? "Can't reach Foxbloom" : 'Something went wrong: ' + (e && e.message ? e.message : 'try again') });
+        } else setDiscovered({ for: q, found: { movie: r[0].items, show: r[1].items, anime: r[2].items }, error: null });
+      });
     }, wait);
     return () => {
       live = false;

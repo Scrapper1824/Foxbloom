@@ -74,3 +74,16 @@ describe('Session.watchLinks', () => {
     expect(count(rf)).toBe(2);
   });
 });
+
+describe('Session.keepPages', () => {
+  it('keeps only the last 5 grids, so Back restore works but the cache cannot grow forever', () => {
+    const s = new Session(person, routeFetch({}).fetchFn);
+    for (let i = 1; i <= 7; i++) s.keepPages('/p' + i, [{ items: [], nextPage: null }]);
+    expect(Object.keys(s.resultPages)).toEqual(['/p3', '/p4', '/p5', '/p6', '/p7']);
+    // Growing a kept grid (another page loaded) makes it the newest, so /p4 goes first.
+    s.keepPages('/p3', [{ items: [], nextPage: 2 }, { items: [], nextPage: null }]);
+    s.keepPages('/p8', []);
+    expect(Object.keys(s.resultPages).sort()).toEqual(['/p3', '/p5', '/p6', '/p7', '/p8']);
+    expect(s.resultPages['/p3'].length).toBe(2);
+  });
+});

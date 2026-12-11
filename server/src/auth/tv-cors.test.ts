@@ -110,3 +110,15 @@ describe('login token for the TV', () => {
     expect(String(res.headers['access-control-allow-headers'])).toContain('x-foxbloom-client');
   });
 });
+
+describe('preflight for the TV app methods', () => {
+  it('preflight allows PATCH', async () => {
+    const res = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/media/1',
+      headers: { origin: 'https://appassets.androidplatform.net', 'access-control-request-method': 'PATCH' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(String(res.headers['access-control-allow-methods'])).toContain('PATCH');
+  });
+});

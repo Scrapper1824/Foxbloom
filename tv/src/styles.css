@@ -154,7 +154,7 @@ p { color: var(--muted); font-size: 28px; }
 .title-head { position: relative; z-index: 1; display: flex; margin-top: -400px; margin-bottom: 24px; }
 .title-head > * + * { margin-left: 48px; }
 .title-poster { width: 300px; height: 450px; object-fit: cover; border-radius: var(--r-card); flex: none; }
-.title-info { flex: 1; }
+.title-info { flex: 1; min-width: 0; } /* min-width 0: a flex item grows to its widest unwrapped text (the nowrap tagline) otherwise */
 .title-info h1 { margin: 0 0 8px; font-size: 56px; }
 .title-meta { margin: 0 0 12px; }
 .title-overview { color: var(--text); max-height: 216px; overflow: hidden; line-height: 36px; margin: 0 0 24px; }

@@ -199,4 +199,24 @@ describe('focus', () => {
     expect(page.querySelector('.focused')!.id).toBe('t2');
     expect(moveFocus('up', page)!.id).toBe('menu');
   });
+
+  it('Right inside a scrolling area does not drop from a lone button into the row below', () => {
+    const area = document.createElement('div');
+    area.setAttribute('data-scroll-area', '');
+    const box = (id: string, left: number, top: number) => {
+      const el = document.createElement('div');
+      el.id = id;
+      el.setAttribute('data-focusable', '');
+      el.getBoundingClientRect = () => ({ left, top, right: left + 100, bottom: top + 60, width: 100, height: 60, x: left, y: top, toJSON() {} }) as DOMRect;
+      area.appendChild(el);
+    };
+    box('info', 100, 100);
+    box('tile', 300, 300);
+    document.body.innerHTML = '';
+    document.body.appendChild(area);
+    focusElement(area.querySelector('#info') as HTMLElement, area);
+    expect(moveFocus('right', area)).toBeNull();
+    expect(area.querySelector('.focused')!.id).toBe('info');
+    expect(moveFocus('down', area)!.id).toBe('tile');
+  });
 });

@@ -74,3 +74,10 @@ describe('scrolling area under a floating menu bar', () => {
     expect(px('.topbar.over + .browse-body .banner-text', 'padding-top') + shift).toBe(170);
   });
 });
+
+describe('title info column', () => {
+  it('can shrink below its longest line, so the one-line tagline and original title get an ellipsis', () => {
+    const i = css.indexOf('\n.title-info {');
+    expect(css.slice(i, css.indexOf('}', i))).toContain('min-width: 0');
+  });
+});

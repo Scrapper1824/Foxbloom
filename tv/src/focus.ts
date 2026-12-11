@@ -100,6 +100,9 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
     const gapX = Math.max(0, Math.max(r.left, c.left) - Math.min(r.right, c.right));
     const gapY = Math.max(0, Math.max(r.top, c.top) - Math.min(r.bottom, c.bottom));
     let centre: number;
+    // Inside a scrolling area, Left and Right only reach what shares a line with the current box: a lone button above a row
+    // must not hand the focus to a tile in the row below.
+    if (area && sideways && gapY > 0) continue;
     if (dir === 'right') {
       if (x <= cx) continue;
       primary = r.left - c.right;

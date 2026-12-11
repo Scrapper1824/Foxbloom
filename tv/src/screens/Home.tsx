@@ -1,4 +1,5 @@
-import { useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { focusElement } from '../focus';
 import { useNav, type Nav, type Screen } from '../app';
 import { choiceScreen } from '../components/Choice';
 import { PosterRow, type TileData } from '../components/PosterRow';
@@ -40,7 +41,7 @@ export function posterTile(nav: Nav, session: Session, t: PlayableTitle): TileDa
   };
 }
 
-function continueTile(nav: Nav, session: Session, actions: ActionState, c: ContinueItem): TileData {
+function continueTile(nav: Nav, session: Session, actions: ActionState, c: ContinueItem, index: number): TileData {
   const sub = c.upNext
     ? 'Up next · ' + shortEp(c.label || '')
     : [c.label ? shortEp(c.label) : null, c.minutesLeft ? c.minutesLeft + ' min left' : null].filter(Boolean).join(' · ');
@@ -55,7 +56,11 @@ function continueTile(nav: Nav, session: Session, actions: ActionState, c: Conti
         choices: [
           { label: (c.resume && !c.upNext ? 'Resume' : 'Play') + episode, onPick: play },
           { label: 'Go to title', onPick: () => nav.push(titleScreen(session, c.mediaId)) },
-          { label: 'Remove from Continue watching', danger: true, onPick: () => actions.run(nav, session, 'continue:' + c.mediaId, () => session.send('DELETE', '/api/continue/' + c.mediaId)) },
+          { label: 'Remove from Continue watching', danger: true, onPick: () => {
+              actions.refocus = { index: index, mediaId: c.mediaId };
+              actions.run(nav, session, 'continue:' + c.mediaId, () => session.send('DELETE', '/api/continue/' + c.mediaId));
+            },
+          },
         ],
       }),
     );
@@ -129,7 +134,27 @@ export function Home({ session, actions }: { session: Session; actions?: ActionS
   const act = own.current;
   const { data, error, retry, reload } = usePoll<HomeData>(session, '/api/home', () => 0);
   useActionState(act, reload);
+  // A message about a failed removal goes with the next answer from the server.
+  const seen = useRef<HomeData | null>(null);
+  if (data && data !== seen.current) {
+    if (seen.current) act.errors = {};
+    seen.current = data;
+  }
   const failed = Object.keys(act.errors).map((k) => act.errors[k]);
+  // The tile that was removed held the focus: give it to the one that took its place (or the one before, at the end of the row).
+  useLayoutEffect(() => {
+    const want = act.refocus;
+    const root = content.current;
+    if (!want || !data || !root) return;
+    if (data.continue.some((c) => c.mediaId === want.mediaId)) return; // an answer from before the removal
+    act.refocus = null;
+    const at = want.index;
+    const screen = (root.closest('.screen-root') as HTMLElement | null) || root;
+    if (screen.querySelector('.focused')) return;
+    const n = data.continue.length;
+    const el = (n ? root.querySelector<HTMLElement>('[data-key="continue:' + Math.min(at, n - 1) + '"]') : null) || root.querySelector<HTMLElement>('[data-focusable]');
+    if (el) focusElement(el, screen);
+  }, [data]);
   const content = useRef<HTMLDivElement>(null);
   useFocusWhenReady(content, !!data || !!error);
 
@@ -150,7 +175,7 @@ export function Home({ session, actions }: { session: Session; actions?: ActionS
           </p>
         ))}
         {hero && <Banner hero={hero} session={session} />}
-        {data && data.continue.length > 0 && <PosterRow rowId="continue" title="Continue watching" wide tiles={data.continue.map((c) => continueTile(nav, session, act, c))} />}
+        {data && data.continue.length > 0 && <PosterRow rowId="continue" title="Continue watching" wide tiles={data.continue.map((c, i) => continueTile(nav, session, act, c, i))} />}
         {data && data.recent.length > 0 && <PosterRow rowId="recent" title="Recently added" tiles={data.recent.map((t) => posterTile(nav, session, t))} />}
         {data &&
           TYPES.map((type) =>

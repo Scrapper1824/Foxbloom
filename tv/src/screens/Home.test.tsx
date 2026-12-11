@@ -5,7 +5,7 @@ import { App } from '../app';
 import { focusElement } from '../focus';
 import { holdingMenuFocus } from '../restore';
 import { loadState, saveState, type Profile } from '../profiles';
-import { routeFetch, settle } from '../testing';
+import { failWith, routeFetch, settle } from '../testing';
 import type { FetchFn } from '../connection';
 import type { HomeData, PlayableTitle } from '../types';
 import { homeScreen } from './Home';
@@ -282,6 +282,65 @@ describe('Home', () => {
       await settle();
       expect(host.querySelector('.choice-btn')).toBeNull();
       expect(rf.calls).toContain('/api/play/episode/70/info');
+    });
+  });
+
+  describe('after a removal from Continue watching', () => {
+    const second = { ...home().continue[0], mediaId: 8, id: 80, title: 'Second', label: 'S02E01' };
+    const third = { ...home().continue[0], mediaId: 9, id: 90, title: 'Third', label: 'S03E01' };
+    const removeTile = async (k: string, choice = 2) => {
+      await act(async () => {
+        focusElement(host.querySelector('[data-key="' + k + '"]') as HTMLElement, host);
+      });
+      await press(13);
+      await settle();
+      await act(async () => {
+        (host.querySelectorAll('.choice-btn')[choice] as HTMLElement).click();
+      });
+      await settle();
+    };
+    const listed = (removed: number[]) => home({ continue: [home().continue[0], second, third].filter((c) => removed.indexOf(c.mediaId) < 0) });
+
+    it('the focus goes to the tile that took its place, or the one before at the end of the row', async () => {
+      const gone: number[] = [];
+      const rf = routeFetch({
+        '/api/home': () => Promise.resolve(listed(gone)),
+        'DELETE /api/continue/7': () => (gone.push(7), Promise.resolve({})),
+        'DELETE /api/continue/9': () => (gone.push(9), Promise.resolve({})),
+        '/api/auth/status': {},
+      });
+      await mount(rf.fetchFn);
+      await removeTile('continue:0');
+      expect(host.querySelectorAll('.focused').length).toBe(1);
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('continue:0');
+      expect(host.querySelector('[data-key="continue:0"]')!.textContent).toContain('Second');
+      await removeTile('continue:1'); // Third, the last one
+      expect(host.querySelectorAll('.focused').length).toBe(1);
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('continue:0');
+    });
+
+    it("a failed removal's message goes once the next removal has worked", async () => {
+      const gone: number[] = [];
+      let fail = true;
+      const rf = routeFetch({
+        '/api/home': () => Promise.resolve(listed(gone)),
+        'DELETE /api/continue/7': () => (fail ? Promise.reject(Object.assign(new Error('x'), {})) : (gone.push(7), Promise.resolve({}))),
+        'DELETE /api/continue/8': () => (gone.push(8), Promise.resolve({})),
+        '/api/auth/status': {},
+      });
+      await mount(rf.fetchFn);
+      await removeTile('continue:0');
+      fail = false;
+      expect(host.querySelector('p.error')).not.toBeNull();
+      await removeTile('continue:1');
+      expect(host.querySelector('p.error')).toBeNull();
+    });
+
+    it("shows the server's message for a refused removal", async () => {
+      const rf = routeFetch({ '/api/home': home(), 'DELETE /api/continue/7': failWith(500, { error: 'Could not forget it' }), '/api/auth/status': {} });
+      await mount(rf.fetchFn);
+      await removeTile('continue:0');
+      expect(host.querySelector('p.error')!.textContent).toBe('Could not forget it');
     });
   });
 });

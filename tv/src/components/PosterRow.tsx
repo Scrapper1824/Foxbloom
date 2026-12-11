@@ -96,7 +96,7 @@ export function PosterRow({ rowId, title, tiles, wide, visible: visibleProp }: {
   for (let i = from; i < to; i++) out.push(<PosterTile key={tiles[i].key} tile={tiles[i]} rowId={rowId} index={i} wide={wide} x={RING + i * step} y={RING} />);
   return (
     <section class="row-section">
-      <h2 class="row-title">{title}</h2>
+      {title && <h2 class="row-title">{title}</h2>}
       <div class={'poster-row' + (wide ? ' wide' : '')} ref={box}>
         <div class="row-track" style={{ width: tiles.length * step + RING * 2 + 'px' }}>
           {out}

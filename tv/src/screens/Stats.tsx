@@ -21,6 +21,8 @@ export function statsScreen(session: Session): Screen {
 const RANGES: [string, string][] = [['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['0', 'All time']];
 const REFRESH_MS = 5 * 60000;
 
+const TYPES: ['all' | 'movie' | 'show' | 'anime', string][] = [['all', 'All'], ['movie', 'Movies'], ['show', 'Shows'], ['anime', 'Anime']];
+
 /** One colour per person, in id order and then guests; past eight, the rest are "Other" (the website's rule). */
 function personSegments(people: StatsReport['people']): { segments: StackSegment[]; group: (key: string) => string } {
   const keys = people
@@ -46,12 +48,14 @@ const Card = ({ title, children }: { title: string; children: ComponentChildren 
 function Stats({ session }: { session: Session }) {
   const nav = useNav();
   const [days, setDays] = useState(session.statsDays);
+  const [type, setType] = useState<'all' | 'movie' | 'show' | 'anime'>('all');
   const stats = usePoll<StatsReport>(session, '/api/stats?days=' + days, () => REFRESH_MS);
-  const storage = usePoll<DriveUsage[]>(session, '/api/system/storage', () => 10 * REFRESH_MS);
+  const storage = usePoll<DriveUsage[]>(session, '/api/system/storage', () => 2 * REFRESH_MS);
   const r = stats.data;
   // The page takes the focus once; changing the range reloads the numbers under the buttons without moving it.
   const seen = useRef(false);
   if (r || stats.error) seen.current = true;
+  const top = r ? r.top.filter((x) => type === 'all' || x.type === type) : [];
   const persons = r ? personSegments(r.people) : null;
   const dayList = r ? r.daily.map((d) => d.day) : [];
   const watchValue = (i: number, seg: string) => {
@@ -103,11 +107,15 @@ function Stats({ session }: { session: Session }) {
           )}
         </Card>
 
-        {r.top.length > 0 ? (
+        <h2 class="list-heading">Most watched</h2>
+        <div class="stats-top-type">
+          <Segmented id="top-type" options={TYPES} value={type} onPick={setType} />
+        </div>
+        {top.length > 0 ? (
           <PosterRow
             rowId="top"
-            title="Most watched"
-            tiles={r.top.slice(0, 10).map((t) => ({
+            title=""
+            tiles={top.slice(0, 10).map((t) => ({
               key: 't' + t.mediaId,
               title: t.title,
               sub: formatHours(t.seconds) + ' · ' + t.viewers + (t.viewers === 1 ? ' person' : ' people'),
@@ -116,9 +124,7 @@ function Stats({ session }: { session: Session }) {
             }))}
           />
         ) : (
-          <Card title="Most watched">
-            <p class="note">Nothing watched in this range yet.</p>
-          </Card>
+          <p class="note">Nothing watched in this range yet.</p>
         )}
 
         <Card title="People">

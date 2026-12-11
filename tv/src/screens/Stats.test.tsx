@@ -60,11 +60,11 @@ describe('Statistics screen', () => {
 
   it('offers the website\'s ranges, 30 days current; picking one asks again and keeps the focus on it', async () => {
     const { net } = await open();
-    expect(t.texts('.seg-btn')).toEqual(['7 days', '30 days', '90 days', 'All time']);
-    expect(t.host.querySelector('.seg-btn.on')!.textContent).toBe('30 days');
+    expect(t.texts('.stats-range .seg-btn')).toEqual(['7 days', '30 days', '90 days', 'All time']);
+    expect(t.host.querySelector('.stats-range .seg-btn.on')!.textContent).toBe('30 days');
     await t.press(t.byKey('days:7'));
     expect(net.calls).toContain('/api/stats?days=7');
-    expect(t.host.querySelector('.seg-btn.on')!.textContent).toBe('7 days');
+    expect(t.host.querySelector('.stats-range .seg-btn.on')!.textContent).toBe('7 days');
     expect(tile(0)).toBe('1 min');
     expect(t.focused()!.getAttribute('data-key')).toBe('days:7');
   });
@@ -147,6 +147,54 @@ describe('Statistics screen', () => {
     await act(async () => calls[calls.length - 1]());
     await settle();
     expect(net.calls.filter((c) => c === '/api/stats?days=30').length).toBe(before + 1);
+  });
+
+  it('asks for the storage every 10 minutes', async () => {
+    const calls: Array<() => void> = [];
+    const real = window.setTimeout.bind(window);
+    vi.spyOn(window, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === 600000) {
+        calls.push(fn);
+        return 0 as unknown as ReturnType<typeof setTimeout>;
+      }
+      return real(fn, ms);
+    }) as typeof setTimeout);
+    const { net } = await open();
+    expect(calls.length).toBeGreaterThan(0);
+    const before = net.calls.filter((c) => c === '/api/system/storage').length;
+    await act(async () => calls[calls.length - 1]());
+    await settle();
+    expect(net.calls.filter((c) => c === '/api/system/storage').length).toBe(before + 1);
+  });
+
+  it('most watched can be limited to Movies, Shows or Anime, and says so when nothing is left', async () => {
+    await open();
+    const titles = () => t.texts('.tile .tile-title');
+    expect(t.texts('.stats-top-type .seg-btn')).toEqual(['All', 'Movies', 'Shows', 'Anime']);
+    expect(titles()).toEqual(['Dune', 'Frieren']);
+    await t.press(t.byKey('top-type:anime'));
+    expect(titles()).toEqual(['Frieren']);
+    await t.press(t.byKey('top-type:movie'));
+    expect(titles()).toEqual(['Dune']);
+    await t.press(t.byKey('top-type:show'));
+    expect(titles()).toEqual([]);
+    expect(t.host.textContent).toContain('Nothing watched in this range yet.');
+    expect(t.byKey('top-type:all')).not.toBeNull();
+    await t.press(t.byKey('top-type:all'));
+    expect(titles()).toEqual(['Dune', 'Frieren']);
+  });
+
+  it('a long range drops the margins between day columns so none reaches zero width', async () => {
+    const day = (i: number) => ({ day: 'd' + i, streamed: 1, torrentDown: 1, torrentUp: 1, watch: { u1: 60 } });
+    const many = (n: number) => [...Array(n)].map((_, i) => day(i));
+    await open({ '/api/stats?days=30': report({ daily: many(250) }) });
+    const cols = Array.prototype.slice.call(t.host.querySelectorAll('.day-col')) as HTMLElement[];
+    expect(cols.length).toBe(250);
+    expect(cols[0].className).toContain('tight');
+    t.teardown();
+    t.setup();
+    await open({ '/api/stats?days=30': report({ daily: many(90) }) });
+    expect((t.host.querySelector('.day-col') as HTMLElement).className).not.toContain('tight');
   });
 
   it('a failed load offers Retry', async () => {

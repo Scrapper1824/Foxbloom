@@ -88,6 +88,7 @@ function AdminSettings({ session, store }: { session: Session; store: SettingsSt
 
   const rootOf = () => (body.current && (body.current.closest('.screen-root') as HTMLElement | null)) || body.current!;
   const choose = (id: string) => {
+    if (id !== store.section) store.notes = {};
     store.section = id;
     store.enter = true;
     store.changed();

@@ -23,6 +23,17 @@ describe('styles.css', () => {
   });
 });
 
+describe('QR codes', () => {
+  it('are drawn crisp and never at a made-up size', () => {
+    ['.link-qr', '.totp-qr'].forEach((sel) => {
+      const i = css.indexOf(sel + ' {');
+      const body = css.slice(i, css.indexOf('}', i));
+      expect(body).toContain('image-rendering: pixelated');
+      expect(body).not.toMatch(/(^|[^-])width:/);
+    });
+  });
+});
+
 describe('focus rules', () => {
   const rule = (sel: string) => {
     const i = css.indexOf(sel + ' {');

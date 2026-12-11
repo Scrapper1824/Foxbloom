@@ -27,6 +27,7 @@ function TotpSetup({ session, store, setup, act }: { session: Session; store: Se
         label: 'Code',
         value: '',
         hint: 'The 6-digit code your authenticator app shows.',
+        digits: 6,
         onSave: (code) =>
           setTimeout(
             () =>
@@ -36,7 +37,7 @@ function TotpSetup({ session, store, setup, act }: { session: Session; store: Se
                 'enable',
                 () =>
                   session.send('POST', '/api/auth/totp/enable', { code: trim(code) }).then(() => {
-                    store.notes.totp = { ok: true, text: 'Two-step sign-in is on.' };
+                    store.notes.totp = { ok: true, text: 'Other devices were signed out.' };
                     nav.pop();
                   }),
                 false,
@@ -133,12 +134,13 @@ export function AccountPage({ session, store }: { session: Session; store: Setti
           label: 'Code',
           value: '',
           hint: 'The 6-digit code your authenticator app shows now.',
+          digits: 6,
           onSave: (code) =>
             setTimeout(
               () =>
                 actions.run(nav, session, 'totp', () =>
                   session.send('POST', '/api/auth/totp/disable', { password: password, code: trim(code) }).then(() => {
-                    store.notes.totp = { ok: true, text: 'Two-step sign-in is off.' };
+                    store.notes.totp = undefined; // the status line says it
                   }),
                 ),
               0,
@@ -157,12 +159,14 @@ export function AccountPage({ session, store }: { session: Session; store: Setti
           {
             label: 'Sign out other devices',
             danger: true,
-            onPick: () =>
+            onPick: () => {
+              delete store.notes.others;
               actions.run(nav, session, 'others', () =>
                 session.send('POST', '/api/auth/logout-others').then(() => {
                   store.notes.others = { ok: true, text: 'Done.' };
                 }),
-              ),
+              );
+            },
           },
           { label: 'Keep them', onPick: () => {} },
         ],

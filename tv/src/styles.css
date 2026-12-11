@@ -463,7 +463,7 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .link-code { display: flex; align-items: center; margin: 8px 0; padding: 20px 32px; }
 .link-code-text { flex: 1; min-width: 0; }
 .pin-code { margin: 4px 0; font-size: 72px; font-weight: 700; letter-spacing: 8px; color: var(--text); }
-.link-qr { display: block; flex: none; width: 240px; height: 240px; margin-left: 32px; background: #fff; border-radius: 12px; }
+.link-qr { display: block; flex: none; /* the PNG's own size (the server makes it a whole number of pixels per square): never scaled */ margin-left: 32px; background: #fff; border-radius: 12px; image-rendering: -webkit-optimize-contrast; image-rendering: pixelated; }
 .update-run { margin: 8px 0; padding: 20px 32px; }
 .update-title { margin: 0; font-size: 32px; color: var(--text); }
 .update-notes { margin: 8px 0; font-size: 22px; line-height: 1.3; white-space: pre-line; }
@@ -473,7 +473,7 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .account-actions { margin: 8px 0; }
 .totp-setup h1 { margin: 16px 0 8px; font-size: 56px; }
 .totp-body { display: flex; align-items: flex-start; }
-.totp-qr { display: block; flex: none; width: 360px; height: 360px; padding: 12px; background: #fff; border-radius: 12px; }
+.totp-qr { display: block; flex: none; padding: 12px; background: #fff; border-radius: 12px; image-rendering: -webkit-optimize-contrast; image-rendering: pixelated; }
 .totp-text { flex: 1; min-width: 0; margin-left: 48px; }
 .totp-key { margin: 4px 0 16px; font-size: 40px; letter-spacing: 2px; color: var(--text); }
 .totp-actions > * + * { margin-left: 16px; }
@@ -495,6 +495,7 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .chart-legend-item i { display: inline-block; width: 18px; height: 18px; margin-right: 10px; vertical-align: -2px; border-radius: 4px; }
 .day-bars { display: flex; align-items: flex-end; height: 200px; margin-top: 24px; border-bottom: 2px solid #2a2a30; }
 .day-col { display: flex; flex: 1; flex-direction: column-reverse; height: 100%; margin: 0 1px; }
+.day-col.tight { margin: 0; }
 .day-seg { display: block; width: 100%; margin-top: 1px; border-radius: 2px; }
 .storage-drive { margin: 8px 0 16px; }
 .storage-head { display: flex; justify-content: space-between; font-size: 26px; }

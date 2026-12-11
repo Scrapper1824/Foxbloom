@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { failWith } from '../testing';
-import { settingsHost } from './fixtures';
+import { failWith, settle } from '../testing';
+import { settingsFixture, settingsHost } from './fixtures';
 import { settingsScreen } from './Settings';
 
 const links = { simkl: { configured: true, connected: false, account: null }, anilist: { configured: false, connected: false, account: null, authorizeUrl: null } };
@@ -157,5 +157,67 @@ describe('Settings: My account', () => {
     await t.press(t.byKey('sec:account'));
     expect(t.host.querySelector('.settings-head h2')!.textContent).toBe('My account');
     expect(t.byKey('acct:password')).not.toBeNull();
+  });
+
+  it('the two-step code takes only digits, at most six', async () => {
+    await open({ 'POST /api/auth/totp/setup': { secret: 'ABCDEFGHIJKLMNOP', qr: 'data:image/png;base64,QQ==' } });
+    await t.press(t.byKey('acct:totp'));
+    await enter('mypassword123');
+    await t.press(t.byKey('totp:code'));
+    await t.type('12ab34567890');
+    expect((t.host.querySelector('.field-input') as HTMLInputElement).value).toBe('123456');
+  });
+
+  it('turning two-step on says other devices were signed out, without repeating the status line', async () => {
+    let on = false;
+    await open({
+      '/api/auth/status': () => Promise.resolve(status(on)),
+      'POST /api/auth/totp/setup': { secret: 'ABCDEFGHIJKLMNOP', qr: 'data:image/png;base64,QQ==' },
+      'POST /api/auth/totp/enable': () => ((on = true), Promise.resolve({ ok: true })),
+    });
+    await t.press(t.byKey('acct:totp'));
+    await enter('mypassword123');
+    await t.press(t.byKey('totp:code'));
+    await enter('123456');
+    const text = t.host.textContent!;
+    expect(text.split('Two-step sign-in is on.').length - 1).toBe(1);
+    expect(text).toContain('Other devices were signed out.');
+  });
+
+  it('a new sign-out clears the old note while it runs', async () => {
+    let release: (v: unknown) => void = () => {};
+    await open({ 'POST /api/auth/logout-others': () => new Promise((r) => (release = r)) });
+    const run = async () => {
+      await t.press(t.byKey('acct:others'));
+      await t.press(t.host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    };
+    await run();
+    release({ ok: true });
+    await settle();
+    expect(t.host.textContent).toContain('Done.');
+    await run();
+    expect(t.host.textContent).not.toContain('Done.');
+    release({ ok: true });
+    await settle();
+    expect(t.host.textContent).toContain('Done.');
+  });
+
+  it('notes from earlier are gone when the section is left and opened again', async () => {
+    const { session } = await t.mount((s) => settingsScreen(s), {
+      '/api/auth/status': { user: { role: 'admin', totpEnabled: false, sessions: 2 } },
+      '/api/watchlist/links': links,
+      '/api/settings': settingsFixture(),
+      '/api/system/folders': { moviesRoots: [], showsRoots: [], animeRoots: [] },
+      'POST /api/settings/test/ffmpeg': { ok: true, message: 'ok' },
+      'POST /api/auth/logout-others': { ok: true },
+    });
+    expect(session).toBeTruthy();
+    await t.press(t.byKey('sec:account'));
+    await t.press(t.byKey('acct:others'));
+    await t.press(t.host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    expect(t.host.textContent).toContain('Done.');
+    await t.press(t.byKey('sec:overview'));
+    await t.press(t.byKey('sec:account'));
+    expect(t.host.textContent).not.toContain('Done.');
   });
 });

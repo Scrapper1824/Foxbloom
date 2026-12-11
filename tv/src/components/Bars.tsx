@@ -77,7 +77,7 @@ export function DayBars({ days, segments, value, format }: { days: string[]; seg
       <span class="chart-top">{format(max)}</span>
       <div class="day-bars">
         {days.map((d, i) => (
-          <div key={d} class="day-col" data-day={d}>
+          <div key={d} class={'day-col' + (days.length > 200 ? ' tight' : '')} data-day={d}>
             {segments.map((g) => {
               const v = value(i, g.key);
               return v > 0 && max > 0 ? <span key={g.key} class="day-seg" data-seg={g.key} style={{ height: (v / max) * 100 + '%', background: g.color }} /> : null;

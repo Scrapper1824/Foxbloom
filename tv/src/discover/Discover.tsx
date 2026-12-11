@@ -99,7 +99,7 @@ export function Discover({ session }: { session: Session }) {
             session={session}
             gridId={'d-' + type + '-filtered'}
             path={(page) => '/api/discover/filter?' + filterQuery(type, filters) + '&page=' + page}
-            empty="Nothing matches these filters."
+            empty="Nothing matches these filters. Try loosening one."
           />
         ) : (
           <div>

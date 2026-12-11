@@ -15,6 +15,10 @@ export function routeFetch(routes: Record<string, unknown>): { fetchFn: FetchFn;
     if (hit === undefined) return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ error: 'Not found' }), text: () => Promise.resolve('') });
     if (typeof hit === 'number') return Promise.resolve({ ok: false, status: hit, json: () => Promise.resolve({ error: 'x' }), text: () => Promise.resolve('') });
     if (hit instanceof Error) return Promise.reject(hit);
+    // A function route is called and its promised value is the JSON body (a reply a test can hold back).
+    if (typeof hit === 'function') {
+      return (hit() as Promise<unknown>).then((v) => ({ ok: true, status: 200, json: () => Promise.resolve(v), text: () => Promise.resolve(JSON.stringify(v)) }));
+    }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(hit), text: () => Promise.resolve(JSON.stringify(hit)) });
   };
   return { fetchFn, calls, requests };

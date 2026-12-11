@@ -139,4 +139,35 @@ describe('Request', () => {
     expect(posts(net)[0].body).toEqual({ type: 'movie', tmdbId: 9, monitored: true, searchNow: false });
     expect(net.calls).not.toContain('/api/settings');
   });
+
+  const deferred = () => {
+    let resolve!: (v: unknown) => void;
+    const p = new Promise((r) => (resolve = r));
+    return { p, resolve };
+  };
+
+  it('sends once when OK is pressed twice while it is sending', async () => {
+    const d = deferred();
+    const net = await mount(show, { '/api/discover/details?type=show&id=55': seasons, 'POST /api/media': () => d.p });
+    await click(byKey('request:send'));
+    await click(byKey('request:send'));
+    expect(posts(net).length).toBe(1);
+    d.resolve({ pending: true });
+    await settle();
+  });
+
+  it('leaves the stack alone when the POST finishes after the person backed out', async () => {
+    const d = deferred();
+    const net = await mount(show, { '/api/discover/details?type=show&id=55': seasons, 'POST /api/media': () => d.p, '/api/media/12': { id: 12, title: 'Library Show', episodes: [], type: 'show' } });
+    await click(byKey('request:send'));
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 27 }));
+    });
+    expect(screenName()).toBe('details');
+    d.resolve({ id: 12 });
+    await settle();
+    expect(screenName()).toBe('details');
+    expect(host.textContent).not.toContain('Library Show');
+    expect(net.calls).not.toContain('/api/media/12');
+  });
 });

@@ -37,12 +37,20 @@ function Request({ session, r }: { session: Session; r: SearchResult }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [infoError, setInfoError] = useState(false);
+  const [tries, setTries] = useState(0);
+  const mounted = useRef(true);
+  const sending = useRef(false);
   const details = useLoad<ShowDetails>(session, isSeries && id !== undefined ? '/api/discover/details?type=' + r.type + '&id=' + id : null);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
-    session.info().then((i) => live && setAsking(i.needsApproval));
+    setInfoError(false);
+    session.info().then(
+      (i) => live && setAsking(i.needsApproval),
+      () => live && setInfoError(true),
+    );
     if (r.type === 'anime') {
       session.get<{ defaultAnimeAudio?: Audio }>('/api/settings').then(
         (s) => live && setDefaultAudio(s && s.defaultAnimeAudio === 'dub' ? 'dub' : 'sub'),
@@ -52,20 +60,28 @@ function Request({ session, r }: { session: Session; r: SearchResult }) {
     return () => {
       live = false;
     };
-  }, [session]);
+  }, [session, tries]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const allSeasons = details.data ? details.data.seasons : [];
   const selected = picked || allSeasons.filter((s) => s.season > 0).map((s) => s.season);
   const effectiveAudio: Audio = audio || defaultAudio || 'sub';
   const noSeasons = isSeries && !!details.data && allSeasons.length > 0 && selected.length === 0;
   const ready = asking !== null && defaultAudio !== null && (!isSeries || !!details.data || !!details.error);
-  useFocusWhenReady(root, ready);
+  useFocusWhenReady(root, ready || infoError);
   useFocusWhenReady(root, pending);
 
   const toggleSeason = (n: number) => setPicked(contains(selected, n) ? selected.filter((x) => x !== n) : selected.concat([n]));
 
   const send = () => {
-    if (busy) return;
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     const body: Record<string, unknown> = { type: r.type, tmdbId: r.tmdbId, anilistId: r.anilistId, monitored: monitored, searchNow: searchNow };
@@ -73,6 +89,8 @@ function Request({ session, r }: { session: Session; r: SearchResult }) {
     if (r.type === 'anime') body.animeAudio = effectiveAudio;
     session.send<{ id?: number; pending?: boolean }>('POST', '/api/media', body).then(
       (res) => {
+        sending.current = false;
+        if (!mounted.current) return; // left while it was sending: the add happened, but this screen is gone
         setBusy(false);
         if (res && res.pending) setPending(true);
         else if (res && res.id) {
@@ -81,6 +99,8 @@ function Request({ session, r }: { session: Session; r: SearchResult }) {
         }
       },
       (e) => {
+        sending.current = false;
+        if (!mounted.current) return;
         setBusy(false);
         setError(e && e.message ? e.message : 'Something went wrong. Try again.');
       },
@@ -92,6 +112,7 @@ function Request({ session, r }: { session: Session; r: SearchResult }) {
   const canSend = !busy && !noSeasons;
   let content;
   if (details.error) content = <LoadError message={details.error} onRetry={details.retry} />;
+  else if (infoError) content = <LoadError message="Can't reach Foxbloom" onRetry={() => setTries(tries + 1)} />;
   else if (!ready) content = <p class="loading">Loading…</p>;
   else if (pending)
     content = (

@@ -114,6 +114,8 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
       if (bar.contains(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.bottom <= barBottom) continue; // scrolled up behind the bar
+      // Clipped out of view: a pre-rendered row above the clip box (it starts above the bar's bottom), or a tile slid off an edge.
+      if (r.top < barBottom - 8 || r.left < 0 || r.right > window.innerWidth) continue;
       // Boxes in one row can differ a few pixels in height; treat tops within 8px as the same line.
       if (!fr || r.top < fr.top - 8 || (Math.abs(r.top - fr.top) <= 8 && r.left < fr.left)) {
         first = el;

@@ -7,6 +7,7 @@ const banned = [
   ['inset:', /(^|[^-\w])inset\s*:/],
   ['display:grid', /display\s*:\s*(inline-)?grid/],
   ['gap:', /(^|[^-\w])(row-|column-|grid-)?gap\s*:/],
+  ['backdrop-filter', /backdrop-filter\s*:/],
 ];
 let bad = 0;
 // The legacy build injects the stylesheet from the script as a string (createElement("style") ... textContent="..."), so

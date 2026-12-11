@@ -351,4 +351,24 @@ describe('Down from the menu bar', () => {
     focusElement(ids.menu2, root);
     expect(moveFocus('down', root)!.id).toBe('filters');
   });
+  it('skips controls clipped out of view: just above the clip box (a pre-rendered row), off the left edge, or past the right edge', () => {
+    const { root, ids } = page();
+    const at = (id: string, l: number, t: number) => {
+      ids[id as 'hero'].getBoundingClientRect = () => ({ left: l, top: t, right: l + 200, bottom: t + 72, width: 200, height: 72, x: l, y: t, toJSON() {} }) as DOMRect;
+    };
+    ids.menu1.parentElement!.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1920, bottom: 123, width: 1920, height: 123, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    ids.menu1.getBoundingClientRect = () => ({ left: 200, top: 60, right: 300, bottom: 120, width: 100, height: 60, x: 200, y: 60, toJSON() {} }) as DOMRect;
+    // hero: pre-rendered above the clip box (its bottom is below the bar's, its top is above it); info: slid off the left; filters: off the right.
+    at('hero', 192, 100);
+    at('info', -80, 200);
+    at('filters', window.innerWidth - 50, 300);
+    const stray = document.createElement('button');
+    stray.setAttribute('data-focusable', '');
+    stray.id = 'ok';
+    stray.getBoundingClientRect = () => ({ left: 400, top: 500, right: 600, bottom: 572, width: 200, height: 72, x: 400, y: 500, toJSON() {} }) as DOMRect;
+    (stray as any).scrollIntoView = () => {};
+    root.querySelector('[data-scroll-area]')!.appendChild(stray);
+    focusElement(ids.menu2, root);
+    expect(moveFocus('down', root)!.id).toBe('ok');
+  });
 });

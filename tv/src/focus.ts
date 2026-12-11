@@ -25,8 +25,8 @@ function areaOf(el: Element): HTMLElement | null {
 
 /**
  * Scrolls a scrolling area (the Home and Library pages) by whole rows: near its top it shows the very top (so the banner
- * above the first buttons isn't cut off); otherwise a row that isn't fully in view is lined up with the area's top (below a
- * floating menu bar), so no half-cut row is left showing above it.
+ * above the first buttons isn't cut off); otherwise a row that isn't fully in view is lined up with the area's top, so
+ * no half-cut row is left showing above it.
  */
 function scrollArea(el: HTMLElement, area: HTMLElement) {
   const a = area.getBoundingClientRect();
@@ -37,10 +37,7 @@ function scrollArea(el: HTMLElement, area: HTMLElement) {
   }
   const part = (el.closest && (el.closest('.row-section') as HTMLElement | null)) || el;
   const r = part.getBoundingClientRect();
-  // A floating menu bar (.topbar.over) covers the top of the area: line the row up just below it, not under it.
-  const bar = document.querySelector('.topbar.over');
-  const inset = bar ? Math.max(0, bar.getBoundingClientRect().bottom - a.top) : 0;
-  if (r.top < a.top + inset || r.bottom > a.bottom) area.scrollTop += r.top - a.top - inset;
+  if (r.top < a.top || r.bottom > a.bottom) area.scrollTop += r.top - a.top;
 }
 
 /** Puts the focus ring on el. Tells listeners (the tile rows) with a bubbling 'foxfocus' event so they can slide their window. */

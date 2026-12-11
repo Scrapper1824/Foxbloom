@@ -199,28 +199,4 @@ describe('focus', () => {
     expect(page.querySelector('.focused')!.id).toBe('t2');
     expect(moveFocus('up', page)!.id).toBe('menu');
   });
-
-  it('lines a row up below a floating menu bar, not under it', () => {
-    const bar = document.createElement('div');
-    bar.className = 'topbar over';
-    bar.getBoundingClientRect = () => ({ left: 0, top: 54, right: 1000, bottom: 123, width: 1000, height: 69, x: 0, y: 54, toJSON() {} }) as DOMRect;
-    const area = document.createElement('div');
-    area.setAttribute('data-scroll-area', '');
-    Object.defineProperty(area, 'clientHeight', { value: 800 });
-    area.getBoundingClientRect = () => ({ left: 0, top: 54, right: 1000, bottom: 854, width: 1000, height: 800, x: 0, y: 54, toJSON() {} }) as DOMRect;
-    const section = document.createElement('section');
-    section.className = 'row-section';
-    section.getBoundingClientRect = () => ({ left: 0, top: 700, right: 1000, bottom: 1000, width: 1000, height: 300, x: 0, y: 700, toJSON() {} }) as DOMRect;
-    const el = document.createElement('div');
-    el.setAttribute('data-focusable', '');
-    section.appendChild(el);
-    area.appendChild(section);
-    document.body.innerHTML = '';
-    document.body.appendChild(bar);
-    document.body.appendChild(area);
-    area.scrollTop = 600;
-    focusElement(el, area);
-    // 700 - 54 = 646 below the area top, minus the 69px the bar covers.
-    expect(area.scrollTop).toBe(600 + 646 - 69);
-  });
 });

@@ -60,3 +60,17 @@ describe('banner layering', () => {
     expect(body('.screen-root')).toContain('position: relative');
   });
 });
+
+describe('scrolling area under a floating menu bar', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  const px = (sel: string, prop: string) => Number((new RegExp(prop + ': (\\d+)px').exec(body(sel)) || [])[1]);
+  it('starts the area below the bar and shifts the banner up by the same amount, so nothing moves and rows never sit under the menu', () => {
+    const shift = px('.topbar.over + .browse-body', 'margin-top');
+    expect(shift).toBeGreaterThan(0);
+    expect(px('.topbar.over + .browse-body .banner', 'height') + shift).toBe(px('.banner', 'height'));
+    expect(px('.topbar.over + .browse-body .banner-text', 'padding-top') + shift).toBe(170);
+  });
+});

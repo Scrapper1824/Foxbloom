@@ -88,6 +88,13 @@ describe('Settings: Downloading', () => {
     expect(t.host.querySelector('.downloading .test-result')!.textContent).toBe('Searched 12, grabbed 3');
   });
 
+  it('with unsaved edits, Check now says to save first (F6)', async () => {
+    await open();
+    expect(t.host.textContent).not.toContain('Save first to use your changes.');
+    await t.press(row('allow4k'));
+    expect(t.host.textContent).toContain('Save first to use your changes.');
+  });
+
   it('a refused Check now shows the server\'s message', async () => {
     await open({ 'POST /api/system/monitor': failWith(500, { error: 'qBittorrent is not reachable' }) });
     await t.press(t.byKey('monitor:now'));

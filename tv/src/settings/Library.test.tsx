@@ -1,3 +1,4 @@
+import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KEY, settingsFixture, settingsHost } from './fixtures';
 import { settingsScreen } from './Settings';
@@ -148,7 +149,7 @@ describe('Settings: Library', () => {
     await t.press(t.byKey('unmatched:identify:movie:Dun (2021):identify'));
     expect(net.calls).toContain('/api/discover/search?type=movie&q=Dun');
     expect(t.host.querySelector('h2')!.textContent).toBe('Which movie is “Dun (2021)”?');
-    expect(t.texts('.choice-btn')).toEqual(['Dune (2021)', 'Dune: Part Two (2024)', 'None of these']);
+    expect(t.texts('.choice-btn')).toEqual(['Dune (2021)', 'Dune: Part Two (2024)', 'Search again', 'None of these']);
   });
 
   it('picking a title asks for the PIN, sends it to /api/library/identify and takes the new scan status', async () => {
@@ -170,10 +171,57 @@ describe('Settings: Library', () => {
   it('None of these does nothing; no matches says so on the row', async () => {
     const { net } = await open({ '/api/discover/search?type=movie&q=Dun': found, '/api/discover/search?type=anime&q=Frieren': [found[1]] });
     await t.press(t.byKey('unmatched:identify:movie:Dun (2021):identify'));
-    await t.press(t.host.querySelectorAll('.choice-btn')[2] as HTMLElement);
+    await t.press(t.host.querySelectorAll('.choice-btn')[3] as HTMLElement);
     expect(writes(net)).toEqual([]);
     await t.press(t.byKey('unmatched:identify:anime:Frieren S2:identify'));
     expect(row('unmatched:identify:anime:Frieren S2').querySelector('.list-row-error')!.textContent).toBe('Nothing new matches “Frieren”');
+  });
+
+  it('more than four matches: More… shows the rest (F2)', async () => {
+    const many = [1, 2, 3, 4, 5, 6].map((n) => ({ type: 'movie', tmdbId: n, title: 'Dune ' + n, year: 2000 + n, poster: null, overview: '', libraryId: null }));
+    await open({ '/api/discover/search?type=movie&q=Dun': many });
+    await t.press(t.byKey('unmatched:identify:movie:Dun (2021):identify'));
+    expect(t.texts('.choice-btn')).toEqual(['Dune 1 (2001)', 'Dune 2 (2002)', 'Dune 3 (2003)', 'Dune 4 (2004)', 'More…', 'Search again', 'None of these']);
+    await t.press(t.host.querySelectorAll('.choice-btn')[4] as HTMLElement);
+    expect(t.texts('.choice-btn')).toEqual(['Dune 5 (2005)', 'Dune 6 (2006)', 'Search again', 'None of these']);
+  });
+
+  it('Search again types a new query and lists what it finds (F2)', async () => {
+    const { net } = await open({ '/api/discover/search?type=movie&q=Dun': found, '/api/discover/search?type=movie&q=dune%20part': [found[2]] });
+    await t.press(t.byKey('unmatched:identify:movie:Dun (2021):identify'));
+    await t.press(t.host.querySelectorAll('.choice-btn')[2] as HTMLElement);
+    expect(t.host.querySelector('.edit-text h1')!.textContent).toBe('Search for');
+    expect((t.host.querySelector('.field-input') as HTMLInputElement).value).toBe('Dun');
+    for (let i = 0; i < 3; i++) await act(async () => (Array.prototype.slice.call(t.host.querySelectorAll('.key')) as HTMLElement[]).filter((b) => b.textContent === 'Delete')[0].click());
+    await t.type('dune part');
+    await t.press(saveKey());
+    expect(net.calls).toContain('/api/discover/search?type=movie&q=dune%20part');
+    expect(t.texts('.choice-btn')).toEqual(['Dune: Part Two (2024)', 'Search again', 'None of these']);
+  });
+
+  it('adding a folder already in the list does nothing (F3)', async () => {
+    await open();
+    await t.press(t.byKey('add:moviesRoots'));
+    await t.type('d:\\media\\movies\\');
+    await t.press(saveKey());
+    expect(t.host.querySelector('[data-key="root:moviesRoots:1:remove"]')).toBeNull();
+    expect(t.host.querySelector('.save-bar')).toBeNull();
+  });
+
+  it('keeps the website\'s explanations, and lists the titles the last scan added (F5)', async () => {
+    await open();
+    expect(t.host.textContent).toContain('a title’s later episodes stay with it, and it moves to another folder if a download won’t fit');
+    expect(t.host.textContent).toContain('(it plays as one series)');
+    expect(t.host.textContent).toContain('[tmdbid-438631] / [anilist-154587]');
+    expect(t.texts('.list-row-title')).toContain('Dune');
+    expect(t.texts('.list-row-title')).toContain('Heat');
+  });
+
+  it('with unsaved edits, Scan now says to save first (F6)', async () => {
+    await open();
+    expect(t.host.textContent).not.toContain('Save first to use your changes.');
+    await t.press(t.byKey('root:animeRoots:0:remove'));
+    expect(t.host.textContent).toContain('Save first to use your changes.');
   });
 
   it('Back with unsaved folder changes asks "Save changes?" before leaving Settings', async () => {

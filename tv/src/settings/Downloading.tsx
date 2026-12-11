@@ -50,6 +50,7 @@ export function DownloadingSection({ session, store }: { session: Session; store
         {store.monitor && !busy && !store.actions.errors.monitor && <span class="test-result">{store.monitor}</span>}
         {store.actions.errors.monitor && <span class="test-result bad">{store.actions.errors.monitor}</span>}
       </div>
+      {store.dirty && <p class="note">Save first to use your changes.</p>}
     </div>
   );
 }

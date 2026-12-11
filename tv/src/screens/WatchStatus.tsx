@@ -27,7 +27,11 @@ function WatchStatusPicker({ session, r, current }: { session: Session; r: Title
   const mounted = useRef(true);
   const sending = useRef(false);
   const root = useRef<HTMLDivElement>(null);
-  useFocusWhenReady(root, true);
+  // Ready one render after mounting: App focuses a new screen's first button (the menu bar) after the children's own
+  // layout effects, so asking on the first render would be overridden.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  useFocusWhenReady(root, ready);
   useFocusWhenReady(root, warning !== null);
 
   useEffect(() => {

@@ -63,6 +63,12 @@ describe('WatchStatus', () => {
     expect(byKey('go')).not.toBeNull();
   });
 
+  it('focuses a status button when it opens, not the menu bar', async () => {
+    await mount({}, 'planned');
+    const f = host.querySelector('.focused') as HTMLElement;
+    expect(f.getAttribute('data-key')).toBe('wl:watching');
+  });
+
   it('pops straight back when there are no warnings', async () => {
     await mount({ 'PUT /api/watchlist/item': { warnings: [] } }, null);
     expect(byKey('wl:remove')).toBeNull();

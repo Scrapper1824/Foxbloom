@@ -8,6 +8,7 @@ import { loadState, removeProfile, setAvatar, upsertProfile, type Profile } from
 import type { AuthStatus } from '../types';
 import { AddPerson } from './AddPerson';
 import { Connect } from './Connect';
+import { forgetAdminPin } from '../adminPin';
 import { homeScreen } from './Home';
 import { SetPin, VerifyPin } from './PinPad';
 import { useFocusFirst } from './useFocus';
@@ -62,6 +63,9 @@ export function Profiles({ fetchFn }: { fetchFn?: FetchFn }) {
 
   const base = where ? where.base : publicUrl;
 
+  // Whoever was admin-unlocked before, this ends it.
+  useEffect(() => forgetAdminPin(), []);
+
   // Each person's current picture, asked with their own sign-in (best effort: offline keeps the saved one).
   useEffect(() => {
     if (!where) return;
@@ -84,6 +88,7 @@ export function Profiles({ fetchFn }: { fetchFn?: FetchFn }) {
     nav.push({ name: 'add-person', render: () => <AddPerson base={base} publicUrl={publicUrl} fetchFn={f} heading={heading} existing={existing} /> });
 
   const open = (p: Profile) => {
+    forgetAdminPin();
     if (!p.token) addPerson('Sign in again, ' + p.username, p);
     else if (p.pin) nav.push({ name: 'pin', render: () => <VerifyPin profile={p} onOk={() => nav.replace(homeScreen(p, f))} /> });
     else nav.push(homeScreen(p, f));

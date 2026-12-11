@@ -78,12 +78,12 @@ export function VerifyPin({ profile, title, onOk }: { profile: Profile; title?: 
 }
 
 /** Choose a PIN: enter it twice. Calls onSet with the profile that now has the PIN (already saved). */
-export function SetPin({ profile, onSet }: { profile: Profile; onSet: (p: Profile) => void }) {
+export function SetPin({ profile, title, onSet }: { profile: Profile; title?: string; onSet: (p: Profile) => void }) {
   const [first, setFirst] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   return (
     <PinPad
-      title={first === null ? 'Choose a 4-digit PIN' : 'Enter the PIN again'}
+      title={first === null ? title || 'Choose a 4-digit PIN' : 'Enter the PIN again'}
       message={message}
       onComplete={(pin) => {
         if (first === null) {

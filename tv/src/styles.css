@@ -147,7 +147,7 @@ p { color: var(--muted); font-size: 28px; }
 .tile-progress span { display: block; height: 100%; background: var(--accent); }
 .poster-grid { overflow: hidden; }
 
-.title-page { height: calc(100% + 54px); overflow: hidden; padding-bottom: 54px; }
+.title-page { height: calc(100% + 54px); overflow: hidden; }
 .title-body { height: 100%; }
 /* The Title page's art is 700px tall; the in-flow banner is the part below the top padding. */
 .title-page .banner { height: 646px; }
@@ -172,7 +172,7 @@ p { color: var(--muted); font-size: 28px; }
 .episode.watched .ep-status { color: var(--ok); }
 
 /* 8px of room each side for the focus ring (the page clips anything outside it); the negative margin keeps it lined up. */
-.search-body { display: flex; padding: 0 8px; margin: 0 -8px; }
+.search-body { display: flex; padding: 0 8px 54px; margin: 0 -8px; }
 .search-body > * + * { margin-left: 24px; }
 .search-left { width: 1010px; flex: none; }
 .search-left .field { width: 100%; }
@@ -301,8 +301,8 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .trailer-loading { position: absolute; top: 500px; left: 0; width: 1920px; margin: 0; text-align: center; pointer-events: none; }
 
 /* Request / add a title. */
-.request-page { display: flex; flex-direction: column; height: 100%; }
-.request-body { display: flex; flex: 1; overflow: hidden; padding-top: 16px; }
+.request-page { display: flex; flex-direction: column; height: calc(100% + 54px); } /* into the screen's bottom padding, like .browse */
+.request-body { display: flex; flex: 1; overflow: hidden; padding-top: 16px; padding-bottom: 54px; }
 .request-poster { width: 240px; height: 360px; object-fit: cover; border-radius: var(--r-card); flex: none; margin-right: 48px; }
 .request-main { flex: 1; }
 .request-main h1 { margin: 0 0 8px; font-size: 48px; }
@@ -317,5 +317,32 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .wl-note { margin: 16px 0; }
 .wl-choices { display: flex; flex-wrap: wrap; }
 .wl-choices > .btn { margin: 0 16px 16px 0; }
-.btn.on { background: var(--accent-soft); color: var(--accent-2); }
+/* A selected button is neutral at rest and carries the same check box as ToggleChip; orange is only the focus. */
+.btn.on { background: var(--fill-active); color: var(--text); }
 .btn.on.focused { background: var(--accent); color: var(--accent-ink); }
+.btn.on .chip-box, .menu-option.on .chip-box { background: var(--text); border-color: var(--text); }
+.btn.on .chip-box::after, .menu-option.on .chip-box::after { content: ''; position: absolute; left: 5px; top: 0; width: 6px; height: 12px; border-right: 3px solid #07070a; border-bottom: 3px solid #07070a; -webkit-transform: rotate(45deg); transform: rotate(45deg); }
+.btn.focused .chip-box, .menu-option.focused .chip-box { border-color: #fff; }
+
+/* Stage 2: choice dialog, status badges, list rows. */
+.choice-panel { display: flex; flex-direction: column; width: 900px; padding: 48px 56px; }
+.choice-panel h2 { margin: 0 0 8px; }
+.choice-message { margin: 0 0 24px; }
+.choice-btn { width: 100%; margin-top: 16px; text-align: center; }
+.btn.danger { color: var(--danger); }
+.btn.danger.focused { background: var(--accent); color: var(--accent-ink); }
+.badge { display: inline-block; flex: none; padding: 2px 16px; font-size: 24px; font-weight: 600; border-radius: var(--r-chip); }
+.badge.ok { color: #3ccf74; background: rgba(60, 207, 116, 0.14); }
+.badge.danger { color: #ff5a5f; background: rgba(255, 90, 95, 0.14); }
+.badge.warn { color: #f5b942; background: rgba(245, 185, 66, 0.14); }
+.badge.info { color: #7fb2ff; background: rgba(127, 178, 255, 0.14); }
+.badge.muted { color: #9b9ba4; background: rgba(155, 155, 164, 0.14); }
+.list-row { display: flex; align-items: center; width: 100%; margin: 8px 0; padding: 20px 32px; font: inherit; text-align: left; color: var(--text); background: var(--fill); border: 4px solid transparent; border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line); }
+.list-row > * + * { margin-left: 24px; }
+.list-row-main { display: block; flex: 1; min-width: 0; }
+.list-row-title, .list-row-sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-row-sub { font-size: 24px; color: var(--muted); }
+.list-row-actions { display: flex; flex: none; }
+.list-row-actions > * + * { margin-left: 16px; }
+.list-row-body.focused { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 92, 26, 0.4); }
+.btn.disabled { opacity: 0.5; }

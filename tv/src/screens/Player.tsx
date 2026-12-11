@@ -156,6 +156,7 @@ function TracksMenu({ info, pb, subtitle, onAudio, onSubtitle, onQuality, autoSk
         ))}
         <h2 class="menu-gap">Skipping</h2>
         <button data-focusable data-key="autoskip" class={'menu-option' + (autoSkip ? ' on' : '')} onClick={onAutoSkip}>
+          <span class="chip-box" />
           {'Auto-skip intros & credits: ' + (autoSkip ? 'On' : 'Off')}
         </button>
       </div>

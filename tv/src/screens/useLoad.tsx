@@ -12,6 +12,11 @@ export interface Loaded<T> {
   retry: () => void;
 }
 
+/** The plain sentence shown when a load failed. */
+export function loadErrorText(e: any): string {
+  return e instanceof OfflineError ? "Can't reach Foxbloom" : 'Something went wrong: ' + (e && e.message ? e.message : 'try again');
+}
+
 /** Loads `path` for this person. Signed out: marks the profile and goes to Who's watching. */
 export function useLoad<T>(session: Session, path: string | null): Loaded<T> {
   const nav = useNav();
@@ -29,7 +34,7 @@ export function useLoad<T>(session: Session, path: string | null): Loaded<T> {
         if (e instanceof SignedOutError) {
           markSignedOut(session.profile.userId);
           nav.reset([profilesScreen(session.fetchFn)]);
-        } else setState({ data: null, error: e instanceof OfflineError ? "Can't reach Foxbloom" : 'Something went wrong: ' + (e && e.message ? e.message : 'try again') });
+        } else setState({ data: null, error: loadErrorText(e) });
       },
     );
     return () => {

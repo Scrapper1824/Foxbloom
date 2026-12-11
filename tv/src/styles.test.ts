@@ -141,8 +141,13 @@ describe('scrolling areas reach the bottom of the screen', () => {
     return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
   };
   it('lets .browse and the title page grow into the screen padding, and pads the scrolling content so the last row can still scroll into view', () => {
-    ['.browse', '.title-page'].forEach((sel) => expect(body(sel)).toContain('height: calc(100% + 54px)'));
-    ['.browse-body', '.title-page'].forEach((sel) => expect(body(sel)).toMatch(/padding-bottom: 54px/));
+    ['.browse', '.title-page', '.request-page'].forEach((sel) => expect(body(sel)).toContain('height: calc(100% + 54px)'));
+    ['.browse-body', '.request-body'].forEach((sel) => expect(body(sel)).toMatch(/padding-bottom: 54px/));
+    // The title page's own bottom room comes from its content: padding on the box itself does not extend the scroll range.
+    expect(body('.title-page')).not.toMatch(/padding-bottom/);
+  });
+  it('keeps the bottom room on Search, whose own padding rule would otherwise reset it', () => {
+    expect(body('.search-body')).toMatch(/padding: 0 8px 54px;/);
   });
 });
 
@@ -163,5 +168,40 @@ describe('title page spacing', () => {
   it('leaves about 24px between the buttons and the overview', () => {
     const i = css.indexOf('\n.title-overview {');
     expect(css.slice(i, css.indexOf('}', i))).toMatch(/margin: 24px 0 24px;/);
+  });
+});
+
+describe('toggles outside .chip', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  it('are neutral at rest (orange only on focus) and draw the same check box', () => {
+    expect(body('.btn.on')).not.toMatch(/accent/);
+    expect(body('.btn.on.focused')).toMatch(/accent/);
+    expect(body('.menu-option.on')).not.toMatch(/accent/);
+    expect(css).toMatch(/\.btn\.on \.chip-box, \.menu-option\.on \.chip-box \{[^}]*background:/);
+    expect(css).toMatch(/\.btn\.on \.chip-box::after, \.menu-option\.on \.chip-box::after \{[^}]*border-/);
+  });
+});
+
+describe('choice dialog and list rows', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  it('shows danger buttons in failed red at rest and orange (with white text) when focused', () => {
+    expect(body('.btn.danger')).toContain('color: var(--danger)');
+    expect(body('.btn.danger.focused')).toContain('background: var(--accent)');
+    expect(body('.btn.danger.focused')).toContain('color: var(--accent-ink)');
+  });
+  it('gives every badge tone its colour on a 14px-corner tint, none of them orange', () => {
+    expect(body('.badge')).toContain('border-radius: var(--r-chip)');
+    const tones: Record<string, string> = { ok: '#3ccf74', danger: '#ff5a5f', warn: '#f5b942', info: '#7fb2ff', muted: '#9b9ba4' };
+    Object.keys(tones).forEach((t) => {
+      expect(body('.badge.' + t)).toContain('color: ' + tones[t]);
+      expect(body('.badge.' + t)).toContain('background: rgba(');
+      expect(body('.badge.' + t)).not.toMatch(/accent|255, 92, 26/);
+    });
   });
 });

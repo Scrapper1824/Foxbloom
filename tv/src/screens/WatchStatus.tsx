@@ -95,6 +95,7 @@ function WatchStatusPicker({ session, r, current }: { session: Session; r: Title
               <div class="wl-choices">
                 {WATCH_STATUSES.map((s) => (
                   <button key={s} data-focusable data-key={'wl:' + s} class={'btn' + (s === current ? ' on' : '')} onClick={() => pick(s)}>
+                    <span class="chip-box" />
                     {watchStatusLabel[s]}
                   </button>
                 ))}

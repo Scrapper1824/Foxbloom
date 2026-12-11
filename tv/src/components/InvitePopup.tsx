@@ -51,13 +51,20 @@ export function InvitePopup({ session }: { session: Session }) {
     return () => window.clearTimeout(t);
   }, [id]);
 
+  const returnTo = useRef<HTMLElement | null>(null);
   // Going away while it holds the focus: the screen gets it back.
   const had = useRef(false);
   useLayoutEffect(() => {
     if (!shown && had.current) {
       had.current = false;
       const sr = document.querySelector('.screen-root') as HTMLElement | null;
-      if (sr && !sr.querySelector('.focused')) focusFirst(sr);
+      if (sr && !sr.querySelector('.focused')) {
+        // Back to where it came from (the menu button, the player's bar) if that is still on screen, else the first control.
+        const back = returnTo.current;
+        returnTo.current = null;
+        if (back && sr.contains(back)) focusElement(back, sr);
+        else focusFirst(sr);
+      }
     }
   }, [shown]);
   useEffect(() => {
@@ -66,16 +73,15 @@ export function InvitePopup({ session }: { session: Session }) {
     return () => document.removeEventListener('foxfocus', note);
   }, []);
 
-  // Up from the top of the screen (the menu bar, the player's bar) reaches the card, and Down from it goes back to where the
-  // focus was. The capture phase and stopPropagation keep the player and App from also acting on those two keys.
-  const returnTo = useRef<HTMLElement | null>(null);
+  // Up from the top of the screen (the menu bar, the player's bar) reaches the card, and Down or Back from it goes back to where
+  // the focus was. The capture phase and stopPropagation keep the player and App from also acting on those keys.
   const showing = !!shown;
   useEffect(() => {
     if (!showing) return;
     const listen = (e: KeyboardEvent) => {
       const k = keyFromEvent(e);
       const el = root.current;
-      if (!k || !el || (k.key !== 'up' && k.key !== 'down')) return;
+      if (!k || !el || (k.key !== 'up' && k.key !== 'down' && k.key !== 'back')) return;
       const sr = (el.closest('.screen-root') as HTMLElement | null) || (document.querySelector('.screen-root') as HTMLElement | null);
       if (!sr) return;
       const focused = sr.querySelector<HTMLElement>('.focused');
@@ -83,7 +89,7 @@ export function InvitePopup({ session }: { session: Session }) {
       if (inside) {
         e.preventDefault();
         e.stopPropagation();
-        if (k.key === 'down') {
+        if (k.key === 'down' || k.key === 'back') {
           const back = returnTo.current;
           if (back && sr.contains(back) && !el.contains(back)) focusElement(back, sr);
           else {
@@ -93,6 +99,7 @@ export function InvitePopup({ session }: { session: Session }) {
         }
         return;
       }
+      if (k.key === 'back') return; // not on the card: Back is the screen's (it leaves the video)
       const atTop = !focused || !!focused.closest('.topbar') || focused.classList.contains('player-bar');
       if (k.key === 'up' && atTop) {
         const join = el.querySelector<HTMLElement>('[data-key="popup:join"]');

@@ -79,7 +79,10 @@ class FakePlayer implements TvPlayer {
   duration() { return 1200; }
   audioTracks() { return [{ index: 1, language: 'eng' }]; }
   setAudio() {}
-  onEnded() {}
+  private endedCb: () => void = () => {};
+  onEnded(cb: () => void) { this.endedCb = cb; }
+  /** The video reaches its end. */
+  end() { this.endedCb(); }
   onError(cb: (m: string) => void) { this.err = cb; }
   /** An error event from the player, as AVPlay sends one mid-playback. */
   fail() { this.err('decoder failed'); }
@@ -482,6 +485,26 @@ describe('Player', () => {
       press(40);
       await settle();
       expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('bar');
+    });
+
+    it('Back with the card focused returns to the bar and does not leave the video', async () => {
+      const { p } = await setup();
+      press(38);
+      await settle();
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('popup:join');
+      press(10009);
+      await settle();
+      expect(host.querySelector('.player')).not.toBeNull();
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('bar');
+    });
+
+    it('a change of the player\'s phase (the video ends) does not pull the focus off the card', async () => {
+      const { p } = await setup();
+      press(38);
+      await settle();
+      await act(async () => p.end());
+      await settle();
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('popup:join');
     });
 
     it('is gone after 30 seconds, the bar still has the focus', async () => {

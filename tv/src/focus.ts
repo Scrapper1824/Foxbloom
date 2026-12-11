@@ -2,6 +2,10 @@ export type Dir = 'up' | 'down' | 'left' | 'right';
 
 const SELECTOR = '[data-focusable]';
 const AREA = '[data-scroll-area]';
+/** The invite popup: its buttons are reached only by its own key handler (Up from the bar), never by ordinary focus movement. */
+const POPUP = '.invite-popup';
+
+const inPopup = (el: Element | null): boolean => !!el && !!el.closest && !!el.closest(POPUP);
 
 /**
  * The element that has the focus ring. Remembered here, not only as a class, because Preact rewrites an element's
@@ -81,7 +85,9 @@ const setFocused = focusElement;
 
 /** Focuses the first focusable element under root (in document order). */
 export function focusFirst(root: HTMLElement): HTMLElement | null {
-  const el = root.querySelector<HTMLElement>(SELECTOR);
+  const all = root.querySelectorAll<HTMLElement>(SELECTOR);
+  let el: HTMLElement | null = null;
+  for (let i = 0; i < all.length && !el; i++) if (!inPopup(all[i])) el = all[i];
   if (!el) return null;
   setFocused(el, root);
   return el;
@@ -99,10 +105,13 @@ function paneOf(el: HTMLElement, area: HTMLElement): HTMLElement | null {
  * plus twice the offset across it, so straight-line neighbours win. Returns null (focus stays) when nothing is there.
  */
 export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
-  const items = Array.prototype.slice.call(root.querySelectorAll(SELECTOR)) as HTMLElement[];
   const marked = root.querySelector<HTMLElement>(SELECTOR + '.focused');
   const current = marked || (remembered && root.contains(remembered) ? remembered : null);
   if (!current) return focusFirst(root);
+  // The popup is a world of its own: from inside it only its own buttons are reachable (Left and Right between them), and
+  // from anywhere else its buttons are not (Up from the bar gets there through the popup's own key handler).
+  const inside = inPopup(current);
+  const items = (Array.prototype.slice.call(root.querySelectorAll(SELECTOR)) as HTMLElement[]).filter((el) => inPopup(el) === inside);
   // Leaving the menu bar downward goes to the first control of the page (top-most, then left-most), not to whatever is
   // geometrically nearest: on Discover that is the banner's first button, not Filters beside it.
   const bar = current.closest ? (current.closest('.topbar') as HTMLElement | null) : null;

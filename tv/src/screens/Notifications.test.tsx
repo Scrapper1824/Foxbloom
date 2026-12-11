@@ -170,12 +170,34 @@ describe('notifications: the bell, the list and the invite popup', () => {
       const { session } = await onPage();
       await arrive(session, [item(1)]);
       await t.press(t.byKey('nav-history'));
+      // jsdom has no layout: give the two buttons the places they have side by side.
+      const place = (el: HTMLElement, left: number) => (el.getBoundingClientRect = () => ({ left, top: 150, right: left + 100, bottom: 200, width: 100, height: 50, x: left, y: 150, toJSON() {} }) as DOMRect);
+      place(t.byKey('popup:join'), 600);
+      place(t.byKey('popup:dismiss'), 720);
       await t.pressKey(KEY.up);
+      expect(t.focused()!.getAttribute('data-key')).toBe('popup:join');
+      await t.pressKey(KEY.left); // nothing to its left in the card: the focus does not escape to the page
+      expect(t.focused()!.getAttribute('data-key')).toBe('popup:join');
+      await t.pressKey(KEY.right);
+      expect(t.focused()!.getAttribute('data-key')).toBe('popup:dismiss');
+      await t.pressKey(KEY.right);
+      expect(t.focused()!.getAttribute('data-key')).toBe('popup:dismiss');
+      await t.pressKey(KEY.left);
       expect(t.focused()!.getAttribute('data-key')).toBe('popup:join');
       await t.pressKey(KEY.down);
       expect(t.focused()!.getAttribute('data-key')).toBe('nav-history');
       // Only one thing has the ring at any time.
       expect(t.host.querySelectorAll('.focused').length).toBe(1);
+    });
+
+    it('Down from the menu bar goes to the page, not to the popup, and the popup can be left again', async () => {
+      const { session } = await onPage({ '/api/queue': [{ id: 1, title: 'Dune', status: 'downloading', progress: 0.5, size: 100, dlspeed: 0, eta: 60 }] });
+      await arrive(session, [item(1)]);
+      await t.press(t.byKey('nav-history'));
+      await t.pressKey(KEY.down);
+      const key = t.focused() && t.focused()!.getAttribute('data-key');
+      expect(key === null || key.indexOf('popup:') !== 0).toBe(true);
+      expect(t.focused()!.closest('.invite-popup')).toBeNull();
     });
 
     it('Dismiss reads the invite and it goes', async () => {
@@ -194,7 +216,8 @@ describe('notifications: the bell, the list and the invite popup', () => {
       expect(t.focused()!.getAttribute('data-key')).toBe('popup:join');
       await act(async () => popupTimers[0].fn());
       expect(popup()).toBeNull();
-      expect(t.focused()).not.toBeNull();
+      // Back where it came from (the menu button), not to Home.
+      expect(t.focused()!.getAttribute('data-key')).toBe('nav-history');
       expect(t.host.querySelectorAll('.focused').length).toBe(1);
     });
 

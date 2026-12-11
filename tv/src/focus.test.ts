@@ -413,3 +413,79 @@ describe('Left and Right in the menu bar', () => {
     expect(root.querySelector('.body .focused')).toBeNull();
   });
 });
+
+describe('focus and the invite popup', () => {
+  const box = (el: HTMLElement, left: number, top: number, w = 100, h = 50) => {
+    el.setAttribute('data-focusable', '');
+    el.getBoundingClientRect = () => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top, toJSON() {} }) as DOMRect;
+    el.scrollIntoView = () => {};
+    return el;
+  };
+  /** A menu bar on top, a page button at y 400, and the popup (two buttons) fixed beside the bar at y 150. */
+  function screenWithPopup() {
+    const root = document.createElement('div');
+    const bar = document.createElement('header');
+    bar.className = 'topbar';
+    bar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 80, width: 1000, height: 80, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    const nav = box(document.createElement('button'), 700, 10);
+    nav.id = 'nav';
+    bar.appendChild(nav);
+    const popup = document.createElement('div');
+    popup.className = 'invite-popup';
+    const join = box(document.createElement('button'), 600, 150);
+    join.id = 'join';
+    const dismiss = box(document.createElement('button'), 720, 150);
+    dismiss.id = 'dismiss';
+    popup.appendChild(join);
+    popup.appendChild(dismiss);
+    const page = box(document.createElement('button'), 100, 400);
+    page.id = 'page';
+    const left = box(document.createElement('button'), 300, 300);
+    left.id = 'left';
+    // The popup comes first in document order, like the overlay does not, but a screen may render it anywhere.
+    root.appendChild(popup);
+    root.appendChild(bar);
+    root.appendChild(left);
+    root.appendChild(page);
+    document.body.innerHTML = '';
+    document.body.appendChild(root);
+    return { root, nav, join, dismiss, page, left };
+  }
+
+  it('Down from the menu bar goes to the page, not to the popup that hangs below it', () => {
+    const s = screenWithPopup();
+    focusElement(s.nav, s.root);
+    const got = moveFocus('down', s.root);
+    expect(got && got.id).toBe('left');
+    expect(s.join.classList.contains('focused')).toBe(false);
+  });
+
+  it('focusFirst skips the popup', () => {
+    const s = screenWithPopup();
+    expect(focusFirst(s.root)!.id).toBe('nav');
+  });
+
+  it('with nothing focused, moving does not land on the popup', () => {
+    const s = screenWithPopup();
+    document.querySelectorAll('.focused').forEach((e) => e.classList.remove('focused'));
+    const got = moveFocus('down', s.root);
+    expect(got && got.id).toBe('nav');
+  });
+
+  it('Left and Right inside the popup move between its two buttons and never leave it', () => {
+    const s = screenWithPopup();
+    focusElement(s.join, s.root);
+    expect(moveFocus('left', s.root)).toBeNull(); // nothing to the left inside the popup: the page button stays out of reach
+    expect(s.join.classList.contains('focused')).toBe(true);
+    expect(moveFocus('right', s.root)!.id).toBe('dismiss');
+    expect(moveFocus('right', s.root)).toBeNull();
+    expect(moveFocus('left', s.root)!.id).toBe('join');
+  });
+
+  it('a page button is not reachable from the popup by Up or Down either', () => {
+    const s = screenWithPopup();
+    focusElement(s.join, s.root);
+    expect(moveFocus('down', s.root)).toBeNull();
+    expect(moveFocus('up', s.root)).toBeNull();
+  });
+});

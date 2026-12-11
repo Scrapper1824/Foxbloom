@@ -544,6 +544,9 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
       el.querySelector<HTMLElement>('.player-menu [data-focusable]') ||
       (seeking ? null : el.querySelector<HTMLElement>('.player-skip')) ||
       el.querySelector<HTMLElement>('.player-bar');
+    // The focus is on the invite card (reached with Up): a change of phase leaves it there. A dialog or the menu still takes it.
+    const onCard = !!el.ownerDocument.querySelector('.invite-popup .focused');
+    if (onCard && target && (target.classList.contains('player-bar') || target.classList.contains('player-skip'))) return;
     if (target && !target.classList.contains('focused')) focusElement(target, sr);
   }, [pb.phase, menu, askingNext, skip !== null, confirmEnd, !!(party && party.inviting)]);
 

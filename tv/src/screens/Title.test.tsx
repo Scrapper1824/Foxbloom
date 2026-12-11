@@ -211,7 +211,7 @@ describe('Title manage bar', () => {
     expect(byKey('search').textContent).toBe('Search again');
     await press(byKey('search'));
     expect(writes(net)).toEqual(['POST /api/media/7/search {}']);
-    expect(titleCalls(net)).toBe(2);
+    expect(titleCalls(net)).toBe(3); // the first load, the one asked for when the search started (for its step), and the one after it
   });
   it('Search missing on a show; nothing to search again when nothing is downloaded', async () => {
     await mount({ '/api/media/7': movie({ type: 'show', episodes: [ep(71, 1, 1)] }) });
@@ -467,5 +467,194 @@ describe('Title remove', () => {
     await back();
     expect(deletes(net)).toEqual([]);
     expect(host.querySelector('.title-page')).not.toBeNull();
+  });
+});
+
+describe('Title seasons and episodes', () => {
+  let host: HTMLElement;
+  beforeEach(() => {
+    localStorage.clear();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+  });
+  afterEach(() => {
+    act(() => {
+      render(null, host);
+    });
+    host.remove();
+  });
+  const E = (id: number, season: number, episode: number, over: object = {}) => ({
+    id, season, episode, title: 'Ep ' + episode, air_date: null, overview: null, has_file: true, aired: true, monitored: true, downloading: false, ...over,
+  });
+  const base = (over: object = {}) => ({
+    id: 7, type: 'show', title: 'Severance', year: 2022, poster: null, backdrop: null, overview: '', status: null, has_file: true, episodeCount: 5, episodeFileCount: 3,
+    season_names: {}, monitored: true, anime_audio: null, root_folder: 'D:\\Shows', folder_name: 'Severance', file_path: null,
+    search: { running: false, step: null, message: null, finishedAt: null }, play: { kind: 'episode', id: 51, label: 'S01E01', episodeTitle: 'Ep 1', resume: false, minutesLeft: null },
+    episodes: [E(51, 1, 1), E(55, 2, 1), E(56, 2, 2, { has_file: false, monitored: false }), E(57, 2, 3, { has_file: false, aired: false }), E(58, 2, 4, { has_file: false, downloading: true })], ...over,
+  });
+  const admin = { user: { role: 'admin', needsApproval: false } };
+
+  const mount = async (routes: Record<string, unknown>) => {
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+    const net = routeFetch({ '/api/auth/status': admin, '/api/media/7': base(), '/api/play/progress/7': {}, ...routes });
+    const session = new Session(profile, net.fetchFn);
+    await act(async () => {
+      render(<App initial={titleScreen(session, 7)} />, host);
+    });
+    await settle();
+    await press(byKey('season:2'));
+    return net;
+  };
+  const byKey = (k: string) => host.querySelector('[data-key="' + k + '"]') as HTMLElement;
+  const press = async (el: HTMLElement) => {
+    await act(async () => {
+      focusElement(el, host);
+      el.click();
+    });
+    await settle();
+  };
+  const key = async (keyCode: number) => {
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode }));
+    });
+    await settle();
+  };
+  const writes = (net: { requests: { method: string; path: string; body: unknown }[] }) => net.requests.filter((r) => r.method !== 'GET').map((r) => r.method + ' ' + r.path + ' ' + JSON.stringify(r.body));
+  const gets = (net: { requests: { method: string; path: string }[] }, path: string) => net.requests.filter((r) => r.method === 'GET' && r.path === path).length;
+
+  it('has the season actions under the season picker', async () => {
+    await mount({});
+    expect(byKey('season:2:watched').textContent).toBe('Mark watched');
+    expect(byKey('season:2:wanted').textContent).toBe('Get this season');
+    expect(byKey('season:2:wanted').getAttribute('aria-checked')).toBe('false'); // one episode is not wanted
+    expect(byKey('season:2:search').textContent).toBe('Search');
+    expect(byKey('season:2:pack').textContent).toBe('Find pack');
+    const picker = host.querySelector('.segmented')!;
+    const actions = host.querySelector('.season-actions')!;
+    expect(picker.compareDocumentPosition(actions) & 4).toBeTruthy(); // after the picker
+  });
+
+  it('Mark watched puts a mark on every episode that is out, then reloads marks and title', async () => {
+    let marked = false;
+    const net = await mount({
+      '/api/play/progress/7': () => Promise.resolve(marked ? { '55': { position: 0, duration: 0, watched: true }, '56': { position: 0, duration: 0, watched: true }, '58': { position: 0, duration: 0, watched: true } } : {}),
+      'PUT /api/media/7/watched': () => ((marked = true), Promise.resolve({})),
+    });
+    const before = gets(net, '/api/play/progress/7');
+    await press(byKey('season:2:watched'));
+    expect(writes(net)).toEqual(['PUT /api/media/7/watched {"episodeIds":[55,56,58],"watched":true}']);
+    expect(gets(net, '/api/play/progress/7')).toBe(before + 1);
+    expect(byKey('season:2:watched').textContent).toBe('Watched');
+    expect(byKey('season:2:watched').classList.contains('focused')).toBe(true);
+  });
+
+  it('Get this season patches the season', async () => {
+    const net = await mount({ 'PATCH /api/media/7/seasons/2': {} });
+    await press(byKey('season:2:wanted'));
+    expect(writes(net)).toEqual(['PATCH /api/media/7/seasons/2 {"monitored":true}']);
+  });
+
+  it('Search posts the season; Find pack opens the releases for it', async () => {
+    const net = await mount({ 'POST /api/media/7/search': {} });
+    await press(byKey('season:2:search'));
+    expect(writes(net)).toEqual(['POST /api/media/7/search {"season":2}']);
+    await press(byKey('season:2:pack'));
+    expect(host.textContent).toContain('Choose a release · Severance season 2');
+    expect(net.calls).toContain('/api/media/7/releases?season=2');
+  });
+
+  it('anime says Find batch', async () => {
+    await mount({ '/api/media/7': base({ type: 'anime' }) });
+    expect(byKey('season:2:pack').textContent).toBe('Find batch');
+  });
+
+  it('shows each episode with its status: Downloaded, Missing, Unaired, Downloading', async () => {
+    await mount({});
+    const status = (id: number) => host.querySelector('[data-ep="' + id + '"] .badge')!.textContent;
+    expect([55, 56, 57, 58].map(status)).toEqual(['Downloaded', 'Missing', 'Unaired', 'Downloading']);
+  });
+
+  it('an episode that is not downloaded has no playable body, but its buttons take the focus', async () => {
+    await mount({});
+    expect(byKey('ep:56')).toBeNull();
+    expect(byKey('ep:55')).not.toBeNull();
+    ['watched', 'wanted', 'search', 'releases'].forEach((a) => expect(byKey('ep:56:' + a)).not.toBeNull());
+  });
+
+  it('the watched toggle marks one episode, and the focus stays on it', async () => {
+    const net = await mount({ 'PUT /api/media/7/watched': {} });
+    await press(byKey('ep:55:watched'));
+    expect(writes(net)).toEqual(['PUT /api/media/7/watched {"episodeIds":[55],"watched":true}']);
+    expect(byKey('ep:55:watched').classList.contains('focused')).toBe(true);
+  });
+
+  it('the wanted toggle patches the episode', async () => {
+    const net = await mount({ 'PATCH /api/episodes/56': {}, 'PATCH /api/episodes/55': {} });
+    expect(byKey('ep:55:wanted').getAttribute('aria-checked')).toBe('true');
+    expect(byKey('ep:56:wanted').getAttribute('aria-checked')).toBe('false');
+    await press(byKey('ep:56:wanted'));
+    await press(byKey('ep:55:wanted'));
+    expect(writes(net)).toEqual(['PATCH /api/episodes/56 {"monitored":true}', 'PATCH /api/episodes/55 {"monitored":false}']);
+  });
+
+  it('Search posts the episode, and is disabled for one that has not aired', async () => {
+    const net = await mount({ 'POST /api/media/7/search': {} });
+    await press(byKey('ep:57:search'));
+    expect(byKey('ep:57:search').getAttribute('aria-disabled')).toBe('true');
+    expect(writes(net)).toEqual([]);
+    await press(byKey('ep:56:search'));
+    expect(writes(net)).toEqual(['POST /api/media/7/search {"episodeIds":[56]}']);
+  });
+
+  it('Choose a release opens the releases of that episode', async () => {
+    const net = await mount({});
+    await press(byKey('ep:55:releases'));
+    expect(host.textContent).toContain('Choose a release · Severance S2E1');
+    expect(net.calls).toContain('/api/media/7/releases?episodeId=55');
+  });
+
+  it("shows a failed button's message under its episode", async () => {
+    await mount({ 'PUT /api/media/7/watched': failWith(403, { error: 'Not allowed' }) });
+    await press(byKey('ep:55:watched'));
+    expect(host.querySelector('[data-ep="55"]')!.parentElement!.querySelector('.manage-error')!.textContent).toBe('Not allowed');
+    expect(byKey('ep:55:watched').classList.contains('focused')).toBe(true);
+  });
+
+  it('the body of a downloaded episode still plays it', async () => {
+    await mount({});
+    await press(byKey('ep:55'));
+    expect(host.querySelector('.player')).not.toBeNull();
+  });
+
+  describe('moving with the arrows', () => {
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    beforeEach(() => {
+      const col: Record<string, [number, number]> = { body: [0, 800], watched: [820, 1000], wanted: [1020, 1200], search: [1220, 1400], releases: [1420, 1600] };
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        const row = this.closest('[data-ep]') as HTMLElement | null;
+        if (!row) return real.call(this);
+        const top = 300 + Array.prototype.indexOf.call(row.parentElement!.parentElement!.children, row.parentElement) * 100;
+        const k = this.getAttribute('data-key') || '';
+        const [l, r] = col[k.indexOf(':', 3) >= 0 ? k.slice(k.lastIndexOf(':') + 1) : 'body'] || [0, 0];
+        return { top, bottom: top + 80, left: l, right: r, width: r - l, height: 80 } as DOMRect;
+      };
+    });
+    afterEach(() => {
+      HTMLElement.prototype.getBoundingClientRect = real;
+    });
+
+    it('Right from an episode body reaches its watched toggle, and Down from its last button goes on to the next episode', async () => {
+      await mount({});
+      await act(async () => focusElement(byKey('ep:55'), host));
+      await key(39);
+      expect(byKey('ep:55:watched').classList.contains('focused')).toBe(true);
+      await key(39);
+      await key(39);
+      await key(39);
+      expect(byKey('ep:55:releases').classList.contains('focused')).toBe(true);
+      await key(40);
+      const f = host.querySelector('.focused') as HTMLElement;
+      expect((f.closest('[data-ep]') as HTMLElement).getAttribute('data-ep')).toBe('56');
+    });
   });
 });

@@ -30,7 +30,9 @@ export function titleScreen(session: Session, mediaId: number): Screen {
 
 /** While a search for releases runs the page asks again every 3 s; otherwise it only changes when the person does something. */
 const SEARCH_POLL_MS = 3000;
-const pollMs = (m: MediaDetail | null) => (m && m.search && m.search.running ? SEARCH_POLL_MS : 0);
+const pollMs = (m: MediaDetail | null, searchBusy: boolean) => (searchBusy || (m && m.search && m.search.running) ? SEARCH_POLL_MS : 0);
+/** A search button of the page (manage row, season or episode) has a request out. */
+const anySearchBusy = (act: ActionState) => Object.keys(act.busy).some((k) => act.busy[k] && /(^|:)search$/.test(k));
 /** A finished search's message stays on the page for this long. */
 const NOTICE_MS = 30 * 60000;
 /** A search the server runs before it answers can take minutes. */
@@ -46,35 +48,84 @@ const playLabel = (label: string, manySeasons: boolean) => {
   return manySeasons || m[1] !== '1' ? 'S' + m[1] + ' E' + m[2] : 'E' + m[2];
 };
 
-function EpisodeRow({ e, progress, onPlay }: { e: Episode; progress: Progress[string] | undefined; onPlay: () => void }) {
+/** Downloaded / Downloading / Unaired / Missing, as on the website. */
+function episodeStatus(e: Episode): { text: string; tone: string } {
+  if (e.has_file) return { text: 'Downloaded', tone: 'ok' };
+  if (e.downloading) return { text: 'Downloading', tone: 'info' };
+  if (!e.aired) return { text: 'Unaired', tone: 'muted' };
+  return { text: 'Missing', tone: e.monitored ? 'warn' : 'muted' };
+}
+
+interface EpisodeActions {
+  onPlay: () => void;
+  onWatched: (watched: boolean) => void;
+  onWanted: (wanted: boolean) => void;
+  onSearch: () => void;
+  onReleases: () => void;
+  /** The server's messages for this episode's buttons. */
+  errors: string[];
+  busy: (action: string) => boolean;
+}
+
+/** One episode: its body plays it (when downloaded); its buttons mark it watched or wanted, search for it, or choose a release. */
+function EpisodeRow({ e, progress, a }: { e: Episode; progress: Progress[string] | undefined; a: EpisodeActions }) {
   const watched = !!(progress && progress.watched);
-  const partway = !watched && progress && progress.duration > 0 && progress.position > 30 ? progress.position / progress.duration : 0;
+  const partway = !watched && progress && progress.duration > 0 && progress.position > 30 ? Math.round((progress.position / progress.duration) * 100) : 0;
   const cls = 'episode' + (watched ? ' watched' : '') + (e.has_file ? '' : ' missing');
+  const st = episodeStatus(e);
+  const key = 'ep:' + e.id;
   const body = (
     <>
       <span class="ep-num">{e.episode}</span>
       <span class="ep-title">{e.title || 'Episode ' + e.episode}</span>
-      <span class="ep-status">{watched ? '✓ Watched' : partway ? Math.round(partway * 100) + '%' : e.has_file ? '' : e.aired ? 'Not downloaded' : 'Not aired yet'}</span>
+      {partway > 0 && <span class="ep-status">{partway + '%'}</span>}
+      <span class={'badge ' + st.tone}>{st.text}</span>
     </>
   );
-  // Episodes that are not downloaded cannot be played, so the remote skips them.
-  return e.has_file ? (
-    <button data-focusable data-key={'ep:' + e.id} class={cls} onClick={onPlay}>
-      {body}
-    </button>
-  ) : (
-    <div class={cls}>{body}</div>
+  const searchOff = !e.aired || a.busy('search');
+  return (
+    <div class="ep-wrap">
+      <div class={cls} data-ep={e.id}>
+        {/* Episodes that are not downloaded cannot be played, so the remote skips their body but not their buttons. */}
+        {e.has_file ? (
+          <button data-focusable data-key={key} class="ep-body" onClick={a.onPlay}>
+            {body}
+          </button>
+        ) : (
+          <div class="ep-body">{body}</div>
+        )}
+        <span class="ep-actions">
+          <ToggleChip dataKey={key + ':watched'} on={watched} onToggle={() => a.onWatched(!watched)}>
+            Watched
+          </ToggleChip>
+          <ToggleChip dataKey={key + ':wanted'} on={!!e.monitored} onToggle={() => a.onWanted(!e.monitored)}>
+            Wanted
+          </ToggleChip>
+          <button data-focusable data-key={key + ':search'} aria-disabled={searchOff ? 'true' : undefined} class={'btn small' + (searchOff ? ' disabled' : '')} onClick={() => !searchOff && a.onSearch()}>
+            Search
+          </button>
+          <button data-focusable data-key={key + ':releases'} class="btn small" onClick={a.onReleases}>
+            Choose a release
+          </button>
+        </span>
+      </div>
+      {a.errors.map((m, i) => (
+        <p key={i} class="manage-error">
+          {m}
+        </p>
+      ))}
+    </div>
   );
 }
 
 /** A movie or show: art, the Play/Resume button, and for shows the seasons with watched episodes ticked. */
 export function Title({ session, mediaId, actions }: { session: Session; mediaId: number; actions?: ActionState }) {
   const nav = useNav();
-  const media = usePoll<MediaDetail>(session, '/api/media/' + mediaId, pollMs);
-  const prog = usePoll<Progress>(session, '/api/play/progress/' + mediaId, () => 0);
   const own = useRef<ActionState | null>(null);
   if (!own.current) own.current = actions || new ActionState();
   const act = own.current;
+  const media = usePoll<MediaDetail>(session, '/api/media/' + mediaId, (m) => pollMs(m, anySearchBusy(act)));
+  const prog = usePoll<Progress>(session, '/api/play/progress/' + mediaId, () => 0);
   /** Fetches the title and the watched marks again, keeping the page as it is until they arrive. */
   const reloadTitle = () => {
     media.reload();
@@ -123,6 +174,10 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   const playing = m.play && m.play.kind === 'episode' ? m.episodes.filter((e) => e.id === m.play!.id)[0] : null;
   const open = picked !== null ? picked : playing ? playing.season : seasons[0];
   const episodes = m.episodes.filter((e) => e.season === open).sort((a, b) => a.episode - b.episode);
+  // A season counts as watched when every episode that is out is.
+  const countable = episodes.filter((e) => e.aired || e.has_file);
+  const seasonWatched = countable.length > 0 && countable.every((e) => !!(progress[String(e.id)] && progress[String(e.id)].watched));
+  const allWanted = episodes.length > 0 && episodes.every((e) => !!e.monitored);
   const many = seasons.filter((s) => s > 1).length > 0;
   const play = (kind: 'movie' | 'episode', id: number, label: string | null) => openPlayer(nav, session, { kind: kind, id: id, title: m.title, label: label });
   const meta = [m.year, m.type === 'movie' ? 'Movie' : m.type === 'show' ? 'TV show' : 'Anime', m.type !== 'movie' && m.episodeCount ? m.episodeFileCount + ' of ' + m.episodeCount + ' episodes' : null]
@@ -132,10 +187,19 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   const art = sized(m.backdrop || m.poster, 'w1280');
   const isAdmin = !!info && info.role === 'admin';
   const searchState = m.search || { running: false, step: null, message: null, finishedAt: null };
-  const searching = searchState.running || !!act.busy.search;
+  const searching = searchState.running || anySearchBusy(act);
   const recent = !!searchState.finishedAt && Date.now() - new Date(searchState.finishedAt).getTime() < NOTICE_MS;
   const showNotice = !searchState.running && !!searchState.message && recent && dismissed !== searchState.finishedAt;
-  const run = (key: string, work: () => Promise<unknown>, reload: boolean = true) => act.run(nav, session, key, work, reload);
+  const run = (key: string, work: () => Promise<unknown>, reload: boolean = true) => {
+    act.run(nav, session, key, work, reload);
+    // A search holds its request open until it is done: ask for the step now, and keep asking while it runs.
+    if (/(^|:)search$/.test(key)) media.reload();
+  };
+  const postSearch = (key: string, body: object) => run(key, () => session.send('POST', '/api/media/' + m.id + '/search', body, SEARCH_MS));
+  const putWatched = (key: string, episodeIds: number[], watched: boolean) => run(key, () => session.send('PUT', '/api/media/' + m.id + '/watched', { episodeIds: episodeIds, watched: watched }));
+  const errorsFor = (prefix: string) => Object.keys(act.errors).filter((k) => k.indexOf(prefix) === 0).map((k) => act.errors[k]);
+  const seasonLabel = (s: number) => m.title + (s === SPECIALS ? ' specials' : ' season ' + s);
+  const epLabel = (e: Episode) => 'S' + (e.season < 10 ? '0' : '') + e.season + 'E' + (e.episode < 10 ? '0' : '') + e.episode;
   const patch = (key: string, body: object) => run(key, () => session.send('PATCH', '/api/media/' + m.id, body));
   /** Remove: look at what is on disk, ask what to do, then (behind the PIN) remove it and leave this page. */
   const askRemove = () => {
@@ -223,7 +287,7 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
                 aria-disabled={searching ? 'true' : undefined}
                 class={'btn small' + (searching ? ' disabled' : '')}
                 onClick={() => {
-                  if (!searching) run('search', () => session.send('POST', '/api/media/' + m.id + '/search', {}, SEARCH_MS));
+                  if (!searching) postSearch('search', {});
                 }}
               >
                 {searching ? 'Searching…' : m.type === 'movie' ? 'Search again' : 'Search missing'}
@@ -272,9 +336,53 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
         {m.type !== 'movie' && seasons.length > 0 && (
           <div class="title-episodes section">
             {seasons.length > 1 && <Segmented id="season" options={seasons.map((s) => [String(s), seasonName(s)] as [string, string])} value={String(open)} onPick={(v) => setPicked(Number(v))} />}
+            <div class="manage-row season-actions">
+              {countable.length > 0 && (
+                <ToggleChip dataKey={'season:' + open + ':watched'} on={seasonWatched} onToggle={() => putWatched('season:' + open + ':watched', countable.map((e) => e.id), !seasonWatched)}>
+                  {seasonWatched ? 'Watched' : 'Mark watched'}
+                </ToggleChip>
+              )}
+              <ToggleChip
+                dataKey={'season:' + open + ':wanted'}
+                on={allWanted}
+                onToggle={() => run('season:' + open + ':wanted', () => session.send('PATCH', '/api/media/' + m.id + '/seasons/' + open, { monitored: !allWanted }))}
+              >
+                Get this season
+              </ToggleChip>
+              <button
+                data-focusable
+                data-key={'season:' + open + ':search'}
+                aria-disabled={searching ? 'true' : undefined}
+                class={'btn small' + (searching ? ' disabled' : '')}
+                onClick={() => !searching && postSearch('season:' + open + ':search', { season: open })}
+              >
+                Search
+              </button>
+              <button data-focusable data-key={'season:' + open + ':pack'} class="btn small" onClick={() => nav.push(releasesScreen(session, { mediaId: m.id, season: open, label: seasonLabel(open) }))}>
+                {m.type === 'anime' ? 'Find batch' : 'Find pack'}
+              </button>
+            </div>
+            {errorsFor('season:' + open + ':').map((e, i) => (
+              <p key={i} class="manage-error">
+                {e}
+              </p>
+            ))}
             <div class="episode-list">
               {episodes.map((e) => (
-                <EpisodeRow key={e.id} e={e} progress={progress[String(e.id)]} onPlay={() => play('episode', e.id, 'S' + (e.season < 10 ? '0' : '') + e.season + 'E' + (e.episode < 10 ? '0' : '') + e.episode)} />
+                <EpisodeRow
+                  key={e.id}
+                  e={e}
+                  progress={progress[String(e.id)]}
+                  a={{
+                    onPlay: () => play('episode', e.id, epLabel(e)),
+                    onWatched: (w) => putWatched('ep:' + e.id + ':watched', [e.id], w),
+                    onWanted: (w) => run('ep:' + e.id + ':wanted', () => session.send('PATCH', '/api/episodes/' + e.id, { monitored: w })),
+                    onSearch: () => postSearch('ep:' + e.id + ':search', { episodeIds: [e.id] }),
+                    onReleases: () => nav.push(releasesScreen(session, { mediaId: m.id, episodeId: e.id, label: m.title + ' S' + e.season + 'E' + e.episode })),
+                    errors: errorsFor('ep:' + e.id + ':'),
+                    busy: (action) => !!act.busy['ep:' + e.id + ':' + action],
+                  }}
+                />
               ))}
             </div>
           </div>

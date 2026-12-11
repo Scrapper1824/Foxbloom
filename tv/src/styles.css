@@ -168,11 +168,17 @@ p { color: var(--muted); font-size: 28px; }
 .title-episodes { position: relative; z-index: 1; }
 .episode-list { display: flex; flex-direction: column; }
 .episode-list > * + * { margin-top: 8px; }
-.episode { display: flex; align-items: center; width: 100%; padding: 12px 24px; font: inherit; font-size: 28px; text-align: left; color: var(--text); background: var(--fill); border: 4px solid transparent; border-radius: var(--r-ctl); }
+.episode { display: flex; align-items: center; width: 100%; padding: 8px 24px; font: inherit; font-size: 28px; text-align: left; color: var(--text); background: var(--fill); border: 4px solid transparent; border-radius: var(--r-ctl); }
 .episode > * + * { margin-left: 24px; }
-.episode.missing { opacity: 0.5; }
-.episode.focused { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 92, 26, 0.4); }
-.ep-num { width: 56px; color: var(--muted); }
+.episode.missing .ep-body { opacity: 0.6; }
+.ep-body { display: flex; flex: 1; align-items: center; min-width: 0; padding: 4px 0; font: inherit; font-size: 28px; text-align: left; color: inherit; background: transparent; border: 4px solid transparent; border-radius: var(--r-ctl); }
+.ep-body > * + * { margin-left: 24px; }
+.ep-body.focused { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 92, 26, 0.4); }
+.ep-actions { display: flex; flex: none; align-items: center; }
+.ep-actions > * + * { margin-left: 12px; }
+.season-actions { margin: 16px 0 8px; }
+.ep-wrap > .manage-error { margin: 4px 24px 0; }
+.ep-num { flex: none; width: 56px; color: var(--muted); }
 .ep-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ep-status { color: var(--muted); font-size: 24px; }
 .episode.watched .ep-status { color: var(--ok); }

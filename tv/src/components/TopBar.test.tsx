@@ -54,10 +54,12 @@ describe('TopBar', () => {
     });
     await press(13);
     await settle();
+    expect(host.querySelector('[data-screen="discover"]')).not.toBeNull();
     expect(host.querySelector('.nav-btn.current')!.textContent).toBe('Discover');
-    expect(host.textContent).toContain('Coming soon');
     await press(10009);
     await settle();
+    expect(host.querySelector('[data-screen="discover"]')).toBeNull();
     expect(host.querySelector('.nav-btn.current')!.textContent).toBe('Home');
+    expect(host.querySelector('.banner') || host.querySelector('.browse-body')).not.toBeNull();
   });
 });

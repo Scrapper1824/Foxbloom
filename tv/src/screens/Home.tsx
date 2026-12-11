@@ -78,8 +78,10 @@ function Banner({ hero, session }: { hero: HeroData; session: Session }) {
   const p = hero.play;
   return (
     <section class="banner">
-      {hero.image && <img class="banner-art" src={hero.image} alt="" />}
-      <div class="banner-shade" />
+      <div class="banner-media">
+        {hero.image && <img class="banner-art" src={hero.image} alt="" />}
+        <div class="banner-shade" />
+      </div>
       <div class="banner-text">
         <h1>{hero.title}</h1>
         {hero.line && <p class="banner-line">{hero.line}</p>}

@@ -9,7 +9,7 @@ export function watchlistScreen(session: Session): Screen {
 /** Stub: the real Watchlist screen arrives in a later task. */
 export function Watchlist({ session }: { session: Session }) {
   return (
-    <div class="browse">
+    <div class="browse" data-screen="watchlist">
       <TopBar session={session} active="watchlist" />
       <div class="browse-body">
         <p class="loading">Coming soon</p>

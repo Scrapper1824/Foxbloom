@@ -77,11 +77,13 @@ export function Title({ session, mediaId }: { session: Session; mediaId: number 
   return (
     <div class="title-page">
       {art && <img class="ambient" src={art} alt="" />}
-      <TopBar session={session} active="library" over />
+      <TopBar session={session} over />
       <div class="title-body" ref={root}>
         <section class="banner title-banner">
-          {art && <img class="banner-art" src={art} alt="" />}
-          <div class="banner-shade" />
+          <div class="banner-media">
+            {art && <img class="banner-art" src={art} alt="" />}
+            <div class="banner-shade" />
+          </div>
         </section>
         <div class="title-head">
           {m.poster && <img class="title-poster" src={sized(m.poster, 'w342')!} alt="" />}

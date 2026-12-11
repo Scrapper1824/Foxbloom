@@ -9,7 +9,7 @@ export function discoverScreen(session: Session): Screen {
 /** Stub: the real Discover screen arrives in a later task. */
 export function Discover({ session }: { session: Session }) {
   return (
-    <div class="browse">
+    <div class="browse" data-screen="discover">
       <TopBar session={session} active="discover" />
       <div class="browse-body">
         <p class="loading">Coming soon</p>

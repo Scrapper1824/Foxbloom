@@ -151,6 +151,44 @@ describe('Discover', () => {
     expect(focused()!.getAttribute('data-key')).toBe('d-movie-filtered:2');
   });
 
+  const press = (keyCode: number) =>
+    act(async () => {
+      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode }));
+    });
+  const tabMount = () =>
+    mount(
+      { '/api/discover/browse?type=movie': browseFixture, '/api/discover/browse?type=show': browseFixture, [FILTERED]: pageFixture(1, null) },
+      (s) => {
+        s.discoverFilters.movie.genres = ['28'];
+      },
+    );
+  const focusOn = async (key: string) => {
+    await act(async () => focusElement(host.querySelector('[data-key="' + key + '"]') as HTMLElement, host.querySelector('.screen-root') as HTMLElement));
+  };
+
+  it('switching from a filtered tab to an unfiltered one keeps the ring on the pressed tab', async () => {
+    await tabMount();
+    await focusOn('dtype:show');
+    await press(13);
+    await settle();
+    expect(host.querySelector('[data-key="dtype:show"]')!.classList.contains('on')).toBe(true);
+    expect(focused()!.getAttribute('data-key')).toBe('dtype:show');
+    await press(40);
+    expect(focused()!.isConnected).toBe(true);
+  });
+
+  it('switching from an unfiltered tab to a filtered one keeps the ring on the pressed tab', async () => {
+    await tabMount();
+    await focusOn('dtype:show');
+    await press(13);
+    await settle();
+    await focusOn('dtype:movie');
+    await press(13);
+    await settle();
+    expect(host.querySelector('[data-key="d-movie-filtered:0"]')).not.toBeNull();
+    expect(focused()!.getAttribute('data-key')).toBe('dtype:movie');
+  });
+
   it("says why when Discover can't load", async () => {
     await mount({ '/api/discover/browse?type=movie': 502 });
     expect(host.querySelector('.load-error')).not.toBeNull();

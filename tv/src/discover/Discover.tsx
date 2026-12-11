@@ -72,12 +72,16 @@ export function Discover({ session }: { session: Session }) {
   const content = useRef<HTMLDivElement>(null);
   // Focus once when the first load finishes; switching tabs keeps the ring on the tab. With filters set the result grid
   // owns the focus (first tile, or the tile Back returns to), so this stays out of it.
+  // Decided once per mount: a tab switch later must not move the ring off the tab that was pressed.
   const loaded = useRef(false);
+  const startedFiltered = useRef(count > 0);
+  const switched = useRef(false);
   if (data || error) loaded.current = true;
-  useFocusWhenReady(content, loaded.current && count === 0);
+  useFocusWhenReady(content, loaded.current && !startedFiltered.current);
 
   const pick = (t: MediaType) => {
     session.discoverType = t;
+    switched.current = true;
     setType(t);
   };
   const hero = data && data.featured.length ? data.featured[0] : null;
@@ -99,7 +103,7 @@ export function Discover({ session }: { session: Session }) {
             key={type + filterQuery(type, filters)}
             session={session}
             gridId={'d-' + type + '-filtered'}
-            autoFocus
+            autoFocus={!switched.current}
             path={(page) => '/api/discover/filter?' + filterQuery(type, filters) + '&page=' + page}
             empty="Nothing matches these filters. Try loosening one."
           />

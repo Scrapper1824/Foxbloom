@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChild } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { focusElement } from '../focus';
 import { useNav, type Screen } from '../app';
 import { Logo } from '../logo';
 import type { Session, SessionInfo } from '../session';
 import { isNewer } from '../version';
-import { NAV_PREFIX, setPendingFocus } from '../restore';
+import { NAV_PREFIX, peekPendingFocus, setPendingFocus } from '../restore';
 import { ProfileAvatar, profilesScreen } from '../screens/Profiles';
 import { homeScreen } from '../screens/Home';
 import { libraryScreen } from '../screens/Library';
 import { searchScreen } from '../screens/Search';
 import { watchlistScreen } from '../screens/Watchlist';
 import { discoverScreen } from '../discover/Discover';
+import { requestsScreen } from '../screens/Requests';
+import { downloadsScreen } from '../screens/Downloads';
+import { historyScreen } from '../screens/History';
+import { DownloadsIcon, HistoryIcon, RequestsIcon } from './icons';
 
-export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'search';
+export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'search' | 'requests' | 'downloads' | 'history';
 
 export const UPDATE_NOTICE = 'A TV app update is ready — run Foxbloom TV Setup on your PC';
 
@@ -27,9 +33,18 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
     };
   }, [session]);
 
+  // The icons arrive with the answer; one that was just chosen on the page before has the focus waiting for it.
+  const bar = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const key = peekPendingFocus();
+    const el = info && bar.current && key && key.indexOf(NAV_PREFIX) === 0 ? bar.current.querySelector<HTMLElement>('.nav-icon[data-key="' + key + '"]') : null;
+    if (el) focusElement(el, (bar.current!.closest('.screen-root') as HTMLElement | null) || bar.current!);
+  }, [info]);
+
   const f = session.fetchFn;
   const target = (to: Section): Screen =>
-    to === 'library' ? libraryScreen(session) : to === 'watchlist' ? watchlistScreen(session) : to === 'discover' ? discoverScreen(session) : searchScreen(session);
+    to === 'library' ? libraryScreen(session) : to === 'watchlist' ? watchlistScreen(session) : to === 'discover' ? discoverScreen(session)
+    : to === 'requests' ? requestsScreen(session) : to === 'downloads' ? downloadsScreen(session) : to === 'history' ? historyScreen(session) : searchScreen(session);
   const go = (to: Section) => {
     if (to === active) return;
     // Home is the base under the other sections, so Back from them lands on Home.
@@ -44,9 +59,16 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
       {label}
     </button>
   );
+  // A round icon button with its name shown under it while it has the focus.
+  const icon = (s: Section, label: string, glyph: ComponentChild) => (
+    <button data-focusable data-key={NAV_PREFIX + s} aria-label={label} class={'nav-icon' + (active === s ? ' current' : '')} onClick={() => go(s)}>
+      {glyph}
+      <span class="nav-icon-label">{label}</span>
+    </button>
+  );
   const update = !!(info && info.version && isNewer(info.version, __APP_VERSION__));
   return (
-    <header class={'topbar' + (over ? ' over' : '') + (over && scrolled ? ' scrolled' : '')}>
+    <header ref={bar} class={'topbar' + (over ? ' over' : '') + (over && scrolled ? ' scrolled' : '')}>
       <div class="topbar-row">
         <Logo size={56} />
         {tab('home', 'Home')}
@@ -54,9 +76,12 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
         {tab('watchlist', 'Watchlist')}
         {tab('discover', 'Discover')}
         {tab('search', 'Search')}
-        <button data-focusable class="nav-btn nav-person" onClick={() => nav.reset([profilesScreen(f)])}>
+        {info && (info.role === 'admin' || info.needsApproval) && icon('requests', 'Requests', <RequestsIcon />)}
+        {info && icon('downloads', 'Downloads', <DownloadsIcon />)}
+        {info && icon('history', 'History', <HistoryIcon />)}
+        <button data-focusable aria-label="Switch person" class="nav-btn nav-person" onClick={() => nav.reset([profilesScreen(f)])}>
           {info && <ProfileAvatar profile={session.profile} base={info.base} small />}
-          <span>{session.profile.username} · Switch</span>
+          <span>{session.profile.username}</span>
         </button>
         <span class="topbar-gap" />
         {info && info.where && <span class="where-label">{info.where === 'home' ? 'Home' : 'Away'}</span>}

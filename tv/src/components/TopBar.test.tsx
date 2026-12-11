@@ -30,9 +30,9 @@ describe('TopBar', () => {
     act(async () => {
       window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode }));
     });
-  const mount = async (initial: 'home' | 'library') => {
+  const mount = async (initial: 'home' | 'library', user?: { role: string; needsApproval?: boolean }) => {
     saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
-    const fetchFn = routeFetch({ '/api/home': home, '/api/auth/status': {}, '/api/library': [], '/api/media': [] }).fetchFn;
+    const fetchFn = routeFetch({ '/api/home': home, '/api/auth/status': user ? { user } : {}, '/api/library': [], '/api/media': [], '/api/queue': [], '/api/history': [], '/api/requests': [] }).fetchFn;
     const screen = initial === 'home' ? homeScreen(profile, fetchFn) : libraryScreen(new Session(profile, fetchFn));
     await act(async () => {
       render(<App initial={screen} />, host);
@@ -61,5 +61,56 @@ describe('TopBar', () => {
     expect(host.querySelector('[data-screen="discover"]')).toBeNull();
     expect(host.querySelector('.nav-btn.current')!.textContent).toBe('Home');
     expect(host.querySelector('.banner') || host.querySelector('.browse-body')).not.toBeNull();
+  });
+
+  const icons = () => (Array.prototype.slice.call(host.querySelectorAll('.nav-icon')) as HTMLElement[]);
+
+  it('shows Requests, Downloads and History icons to an admin, each with its name', async () => {
+    await mount('home', { role: 'admin' });
+    expect(icons().map((b) => b.getAttribute('data-key'))).toEqual(['nav-requests', 'nav-downloads', 'nav-history']);
+    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Requests', 'Downloads', 'History']);
+  });
+
+  it('shows a plain user Downloads and History only', async () => {
+    await mount('home', { role: 'user', needsApproval: false });
+    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Downloads', 'History']);
+  });
+
+  it('shows a user whose requests need approval the Requests icon too', async () => {
+    await mount('home', { role: 'user', needsApproval: true });
+    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Requests', 'Downloads', 'History']);
+  });
+
+  it('shows no icons until the server has said who this is', async () => {
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+    const fetchFn = routeFetch({ '/api/home': home, '/api/auth/status': () => new Promise(() => {}) }).fetchFn;
+    await act(async () => {
+      render(<App initial={homeScreen(profile, fetchFn)} />, host);
+    });
+    await settle();
+    expect(icons().length).toBe(0);
+  });
+
+  it('opens Downloads on OK, with its own menu button focused and current, and Back returns Home', async () => {
+    await mount('home', { role: 'user' });
+    await act(async () => {
+      focusElement(host.querySelector('[data-key="nav-downloads"]') as HTMLElement, host);
+    });
+    await press(13);
+    await settle();
+    expect(host.querySelector('[data-screen="downloads"]')).not.toBeNull();
+    const d = host.querySelector('[data-key="nav-downloads"]') as HTMLElement;
+    expect(d.classList.contains('focused')).toBe(true);
+    expect(d.classList.contains('current')).toBe(true);
+    await press(10009);
+    await settle();
+    expect(host.querySelector('[data-screen="downloads"]')).toBeNull();
+  });
+
+  it('shortens the person button to the name (still labelled Switch person)', async () => {
+    await mount('home', { role: 'user' });
+    const p = host.querySelector('.nav-person') as HTMLElement;
+    expect(p.querySelector('span:last-child')!.textContent).toBe('ann');
+    expect(p.getAttribute('aria-label')).toBe('Switch person');
   });
 });

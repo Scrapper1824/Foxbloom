@@ -458,3 +458,9 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .gpu-verdict.ok, .gpu-line.ok { color: var(--ok); }
 .gpu-verdict.bad, .gpu-line.bad { color: var(--danger); }
 .field-seg .field-row-hint { margin-top: 8px; }
+
+/* Stage 3: watchlist links. */
+.link-code { display: flex; align-items: center; margin: 8px 0; padding: 20px 32px; }
+.link-code-text { flex: 1; min-width: 0; }
+.pin-code { margin: 4px 0; font-size: 72px; font-weight: 700; letter-spacing: 8px; color: var(--text); }
+.link-qr { display: block; flex: none; width: 240px; height: 240px; margin-left: 32px; background: #fff; border-radius: 12px; }

@@ -75,6 +75,13 @@ describe('scrolling area under a floating menu bar', () => {
   });
 });
 
+describe('flex columns that hold scrolling rows', () => {
+  it('lets the Search results pane shrink to its width, so its rows clip and slide instead of widening the pane', () => {
+    const i = css.indexOf('\n.search-results {');
+    expect(css.slice(i, css.indexOf('}', i))).toContain('min-width: 0');
+  });
+});
+
 describe('title info column', () => {
   it('can shrink below its longest line, so the one-line tagline and original title get an ellipsis', () => {
     const i = css.indexOf('\n.title-info {');

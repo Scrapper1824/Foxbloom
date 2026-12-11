@@ -180,7 +180,7 @@ p { color: var(--muted); font-size: 28px; }
 .search-body > * + * { margin-left: 24px; }
 .search-left { width: 1010px; flex: none; }
 .search-left .field { width: 100%; }
-.search-results { flex: 1; }
+.search-results { flex: 1; min-width: 0; } /* min-width 0: else the row's track makes the pane as wide as all its tiles and nothing scrolls */
 .change-server { margin-top: 32px; }
 
 /* Task 10: the player. AVPlay draws the video under the web page, so everything behind the player is see-through. */

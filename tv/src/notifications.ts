@@ -1,5 +1,6 @@
 // Notifications (watch-party invites): one poller per person, shared by the menu bell, the list and the invite popup.
 import { useEffect, useState } from 'preact/hooks';
+import { SignedOutError } from './api';
 import type { Session } from './session';
 
 export interface PartyInvitePayload {
@@ -38,18 +39,41 @@ export interface Poller {
 export function startNotifications(session: Session, intervalMs: number = POLL_MS): Poller {
   let latest: Notification[] | null = null;
   let stopped = false;
+  /** An ask is out: the next turn waits for it (a slow server must not pile up asks). */
+  let inFlight: Promise<void> | null = null;
+  /** The server said this person is signed out: no more asking until a new poller is made. */
+  let authGone = false;
   const listeners: Array<(list: Notification[]) => void> = [];
-  const refresh = (): Promise<void> =>
-    session.get<{ unread: number; items: Notification[] }>('/api/notifications').then(
+  const refresh = (): Promise<void> => {
+    if (authGone) return Promise.resolve();
+    // An ask made on purpose (after marking something read) always goes out, so its answer is never older than the action.
+    const done = () => {
+      if (inFlight === mine) inFlight = null;
+    };
+    const mine: Promise<void> = session.get<{ unread: number; items: Notification[] }>('/api/notifications').then(
       (r) => {
+        done();
         if (stopped) return;
         latest = r && r.items ? r.items : [];
         listeners.slice().forEach((cb) => cb(latest as Notification[]));
       },
-      () => {},
+      (e) => {
+        done();
+        if (e instanceof SignedOutError) {
+          authGone = true;
+          clearInterval(timer);
+        }
+      },
     );
+    inFlight = mine;
+    return mine;
+  };
+  /** The 30 s turn: skipped while an ask is still out. */
+  const tick = () => {
+    if (!inFlight) refresh();
+  };
+  const timer = setInterval(tick, intervalMs);
   refresh();
-  const timer = setInterval(refresh, intervalMs);
   return {
     subscribe(cb) {
       listeners.push(cb);

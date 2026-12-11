@@ -292,3 +292,63 @@ describe('focusElement under the floating menu bar of a title page', () => {
     expect(page.scrollTop).toBe(500);
   });
 });
+
+describe('a row at the bottom of a title page', () => {
+  it('is scrolled up a little so its focus ring does not touch the bottom edge of the screen', () => {
+    document.body.innerHTML = '<div id="root" class="title-page"><header class="topbar over"></header><button data-focusable id="ep"></button></div>';
+    const page = document.getElementById('root') as HTMLElement;
+    const rect = (top: number, bottom: number) => ({ left: 0, top, right: 100, bottom, width: 100, height: bottom - top, x: 0, y: top, toJSON() {} }) as DOMRect;
+    page.getBoundingClientRect = () => rect(54, 1080);
+    (page.querySelector('.topbar') as HTMLElement).getBoundingClientRect = () => rect(0, 123);
+    const ep = document.getElementById('ep') as HTMLElement;
+    ep.getBoundingClientRect = () => rect(1015, 1080);
+    (ep as any).scrollIntoViewIfNeeded = () => {};
+    focusElement(ep, page);
+    expect(page.scrollTop).toBe(12);
+  });
+});
+
+describe('Down from the menu bar', () => {
+  /** A menu bar with two buttons over a banner button pair and a wider bar below, boxes set by hand. */
+  function page(): { root: HTMLElement; ids: Record<string, HTMLElement> } {
+    document.body.innerHTML =
+      '<div id="root"><header class="topbar"><button data-focusable id="menu1"></button><button data-focusable id="menu2"></button></header>' +
+      '<div data-scroll-area><section><button data-focusable id="hero"></button><button data-focusable id="info"></button></section>' +
+      '<div><button data-focusable id="filters"></button></div></div></div>';
+    const box = (id: string, l: number, t: number, w: number, h: number) => {
+      const el = document.getElementById(id) as HTMLElement;
+      el.getBoundingClientRect = () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h, x: l, y: t, toJSON() {} }) as DOMRect;
+      el.scrollIntoView = () => {};
+      return el;
+    };
+    const ids = {
+      menu1: box('menu1', 200, 60, 100, 60),
+      menu2: box('menu2', 700, 60, 170, 60),
+      hero: box('hero', 192, 447, 200, 72),
+      info: box('info', 410, 447, 72, 72),
+      filters: box('filters', 690, 628, 170, 76),
+    };
+    return { root: document.getElementById('root') as HTMLElement, ids };
+  }
+  it('goes to the first control of the page (top-most, then left-most) even when another one is nearer', () => {
+    const { root, ids } = page();
+    focusElement(ids.menu2, root);
+    expect(moveFocus('down', root)!.id).toBe('hero');
+  });
+  it('leaves every other move alone: Up from Filters still reaches the banner by distance, and Left/Right in the bar work as before', () => {
+    const { root, ids } = page();
+    focusElement(ids.filters, root);
+    expect(moveFocus('up', root)!.id).toBe('info');
+    focusElement(ids.menu1, root);
+    expect(moveFocus('right', root)!.id).toBe('menu2');
+  });
+  it('skips controls that are scrolled up behind the bar', () => {
+    const { root, ids } = page();
+    ['hero', 'info'].forEach((k) => {
+      ids[k as 'hero' | 'info'].getBoundingClientRect = () => ({ left: 192, top: -300, right: 392, bottom: -228, width: 200, height: 72, x: 192, y: -300, toJSON() {} }) as DOMRect;
+    });
+    ids.menu1.parentElement!.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1920, bottom: 123, width: 1920, height: 123, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    focusElement(ids.menu2, root);
+    expect(moveFocus('down', root)!.id).toBe('filters');
+  });
+});

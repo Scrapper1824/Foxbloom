@@ -52,7 +52,12 @@ function clearMenuBar(el: HTMLElement) {
   if (!bar) return;
   const under = bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
   if (under > 0) page.scrollTop -= under;
+  // The page runs to the bottom edge of the screen: keep the row's focus ring (4px glow) off that edge too.
+  const pr = page.getBoundingClientRect();
+  const past = el.getBoundingClientRect().bottom - (pr.bottom - RING_CLEARANCE);
+  if (pr.height > 0 && past > 0) page.scrollTop += past;
 }
+const RING_CLEARANCE = 12;
 
 /** Puts the focus ring on el. Tells listeners (the tile rows) with a bubbling 'foxfocus' event so they can slide their window. */
 export function focusElement(el: HTMLElement, root: HTMLElement) {
@@ -98,6 +103,28 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
   const marked = root.querySelector<HTMLElement>(SELECTOR + '.focused');
   const current = marked || (remembered && root.contains(remembered) ? remembered : null);
   if (!current) return focusFirst(root);
+  // Leaving the menu bar downward goes to the first control of the page (top-most, then left-most), not to whatever is
+  // geometrically nearest: on Discover that is the banner's first button, not Filters beside it.
+  const bar = current.closest ? (current.closest('.topbar') as HTMLElement | null) : null;
+  if (dir === 'down' && bar) {
+    const barBottom = bar.getBoundingClientRect().bottom;
+    let first: HTMLElement | null = null;
+    let fr: DOMRect | null = null;
+    for (const el of items) {
+      if (bar.contains(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= barBottom) continue; // scrolled up behind the bar
+      // Boxes in one row can differ a few pixels in height; treat tops within 8px as the same line.
+      if (!fr || r.top < fr.top - 8 || (Math.abs(r.top - fr.top) <= 8 && r.left < fr.left)) {
+        first = el;
+        fr = r;
+      }
+    }
+    if (first) {
+      setFocused(first, root);
+      return first;
+    }
+  }
   // Up and down stay inside the current scrolling area while it has something that way: its top part may be scrolled
   // out of sight, and the menu bar above it would otherwise look nearer than the area's own first buttons.
   // Left and right never leave the area: a row scrolled up under the menu bar sits within a pixel of it, and a menu button

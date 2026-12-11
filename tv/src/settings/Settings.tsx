@@ -64,7 +64,7 @@ function Settings({ session, store }: { session: Session; store: SettingsStore }
             {info ? (
               <>
                 <h1 class="settings-title">Account</h1>
-                <AccountPage session={session} />
+                <AccountPage session={session} store={store} />
               </>
             ) : (
               <p class="loading">Loading…</p>
@@ -163,7 +163,7 @@ function AdminSettings({ session, store }: { session: Session; store: SettingsSt
   else if (meta.id === 'watchlists') page = <WatchlistsSection session={session} store={store} />;
   else if (meta.id === 'users') page = <UsersSection session={session} store={store} />;
   else if (meta.id === 'system') page = <SystemSection session={session} store={store} />;
-  else if (meta.id === 'account') page = <AccountPage session={session} />;
+  else if (meta.id === 'account') page = <AccountPage session={session} store={store} />;
   else page = <p class="note">This page is not on the TV yet. Use the website for now.</p>;
 
   return (

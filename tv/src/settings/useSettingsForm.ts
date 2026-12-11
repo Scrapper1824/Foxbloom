@@ -130,6 +130,8 @@ export class SettingsStore {
   /** System: the update as last seen, the install in progress (it outlives the PIN screen), and how the last one ended. */
   update: UpdateInfo | null = null;
   autostart: Autostart | null = null;
+  /** What the last account action said (password, totp, others), kept for the page to show when it comes back. */
+  notes: Record<string, { ok: boolean; text: string } | undefined> = {};
   install: Installing | null = null;
   installNote: { ok: boolean; text: string } | null = null;
   /** The graphics card test's answer (Playback). */

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../app';
 import { focusElement } from '../focus';
 import { saveState, type Profile } from '../profiles';
+import { setPendingFocus } from '../restore';
 import { routeFetch, settle } from '../testing';
 import { Session } from '../session';
 import { homeScreen } from '../screens/Home';
@@ -24,6 +25,7 @@ describe('TopBar', () => {
       render(null, host);
     });
     host.remove();
+    setPendingFocus(null);
   });
   const navBtns = () => (Array.prototype.slice.call(host.querySelectorAll('.nav-btn:not(.nav-person)')) as HTMLElement[]);
   const press = (keyCode: number) =>
@@ -112,5 +114,40 @@ describe('TopBar', () => {
     const p = host.querySelector('.nav-person') as HTMLElement;
     expect(p.querySelector('span:last-child')!.textContent).toBe('ann');
     expect(p.getAttribute('aria-label')).toBe('Switch person');
+  });
+
+  describe('a menu icon chosen on the page before, whose answer arrives late', () => {
+    const mountLate = async () => {
+      saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+      let answer: (v: unknown) => void = () => {};
+      const fetchFn = routeFetch({ '/api/home': home, '/api/auth/status': () => new Promise((r) => (answer = r)) }).fetchFn;
+      setPendingFocus('nav-downloads'); // what choosing the Downloads icon leaves behind
+      await act(async () => {
+        render(<App initial={homeScreen(profile, fetchFn)} />, host);
+      });
+      await settle();
+      return () => act(async () => answer({ user: { role: 'user' } }));
+    };
+
+    it('takes the focus when it appears', async () => {
+      const arrive = await mountLate();
+      expect(host.querySelector('[data-key="nav-downloads"]')).toBeNull();
+      await arrive();
+      await settle();
+      const d = host.querySelector('[data-key="nav-downloads"]') as HTMLElement;
+      expect(d.classList.contains('focused')).toBe(true);
+      expect(host.querySelectorAll('.focused').length).toBe(1);
+    });
+
+    it('leaves the focus alone when an arrow key was pressed first', async () => {
+      const arrive = await mountLate();
+      await press(39); // Right: the person moves on, the waiting focus is forgotten
+      await arrive();
+      await settle();
+      const d = host.querySelector('[data-key="nav-downloads"]') as HTMLElement;
+      expect(d).not.toBeNull();
+      expect(d.classList.contains('focused')).toBe(false);
+      expect(host.querySelectorAll('.focused').length).toBe(1);
+    });
   });
 });

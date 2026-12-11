@@ -152,6 +152,14 @@ describe('Downloads screen', () => {
     expect(byKey('dl:11:clear').classList.contains('focused')).toBe(true);
   });
 
+  it("keeps the download's own failure on show next to a failed action's message (the action's first)", async () => {
+    await mount({ '/api/queue': fixture, 'POST /api/queue/10/retry-import': failWith(500, { error: 'Still cannot import' }) });
+    await press(byKey('dl:10:retry'));
+    await digits('1234');
+    const lines = (Array.prototype.slice.call(row(10).querySelectorAll('.list-row-error')) as HTMLElement[]).map((l) => l.textContent);
+    expect(lines).toEqual(['Still cannot import', 'Import failed: disk full']);
+  });
+
   it('non-admin: no action buttons, but the rows can still take the focus', async () => {
     await mount({ '/api/queue': fixture }, userStatus);
     expect(host.querySelectorAll('.btn').length).toBe(0);

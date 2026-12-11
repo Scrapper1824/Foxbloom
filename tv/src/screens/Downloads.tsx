@@ -102,7 +102,7 @@ function Downloads({ session, actions }: { session: Session; actions: ActionStat
         sub={d.release_title}
         extra={extra}
         badge={failed ? { text: 'failed', tone: 'danger' } : undefined}
-        error={actions.errors[key] || (d.error || undefined)}
+        error={[actions.errors[key], d.error || '']}
         onOpen={() => nav.push(titleScreen(session, d.media_id))}
         actions={buttons}
       />

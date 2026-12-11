@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Nav } from '../app';
 import { SignedOutError } from '../api';
 import { markSignedOut } from '../profiles';
@@ -43,15 +43,24 @@ export class ActionState {
   }
 }
 
-/** Re-renders the screen when its ActionState changes, and gives the state the screen's latest reload. */
+/**
+ * Re-renders the screen when its ActionState changes, and gives the state the screen's latest reload. Both are handed over
+ * while rendering, not in an effect (effects run after the next paint, and the action starts right after the PIN screen goes,
+ * so the busy look would be missed); the cleanup only lets go of what this instance set.
+ */
 export function useActionState(state: ActionState, reload: () => void): void {
   const [, setTick] = useState(0);
+  const mine = useRef<(() => void) | null>(null);
+  if (!mine.current) mine.current = () => setTick((t) => t + 1);
+  state.update = mine.current;
   state.reload = reload;
-  useEffect(() => {
-    state.update = () => setTick((t) => t + 1);
-    return () => {
-      state.update = null;
-      state.reload = null;
-    };
-  }, [state]);
+  useEffect(
+    () => () => {
+      if (state.update === mine.current) {
+        state.update = null;
+        state.reload = null;
+      }
+    },
+    [state],
+  );
 }

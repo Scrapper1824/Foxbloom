@@ -72,6 +72,7 @@ p { color: var(--muted); font-size: 28px; }
 .avatar.small { width: 44px; height: 44px; font-size: 22px; }
 .nav-person { display: flex; align-items: center; padding-top: 4px; padding-bottom: 4px; }
 .nav-person > * + * { margin-left: 12px; }
+.nav-person-name { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar.plus { background: transparent; border: 4px dashed var(--muted); color: var(--muted); }
 .profile-name { display: flex; align-items: center; font-size: 30px; }
 .profile-name > * + * { margin-left: 10px; }
@@ -102,7 +103,7 @@ p { color: var(--muted); font-size: 28px; }
 .topbar-row { display: flex; align-items: center; }
 .topbar-row > * + * { margin-left: 16px; }
 .topbar-gap { flex: 1; }
-.nav-btn { font: inherit; font-size: 28px; padding: 10px 28px; color: var(--muted); background: transparent; border: 4px solid transparent; border-radius: var(--r-ctl); }
+.nav-btn { font: inherit; font-size: 28px; white-space: nowrap; padding: 10px 28px; color: var(--muted); background: transparent; border: 4px solid transparent; border-radius: var(--r-ctl); }
 .nav-btn.current { background: var(--fill-active); color: var(--text); }
 .nav-btn.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .nav-icon { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0; color: var(--muted); background: transparent; border: 4px solid transparent; border-radius: 50%; }

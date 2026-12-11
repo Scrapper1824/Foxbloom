@@ -205,3 +205,17 @@ describe('choice dialog and list rows', () => {
     });
   });
 });
+
+describe('menu bar with a long name', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  it('keeps each menu button on one line and clips a long person name with an ellipsis', () => {
+    expect(body('.nav-btn')).toContain('white-space: nowrap');
+    const name = body('.nav-person-name');
+    expect(name).toMatch(/max-width: \d+px/);
+    expect(name).toContain('overflow: hidden');
+    expect(name).toContain('text-overflow: ellipsis');
+  });
+});

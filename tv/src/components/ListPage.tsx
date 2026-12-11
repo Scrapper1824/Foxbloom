@@ -11,7 +11,8 @@ import { TopBar, type Section } from './TopBar';
  * The page of Requests, Downloads and History: the menu bar floating over a scrolling list (like the title page, so a row that
  * comes to rest under the bar is scrolled clear of it), a heading and an optional line of help. `ready` says the list is there
  * (the first row then takes the focus, or the one that had it before). A row that disappears while it holds the focus (the
- * request just approved moves to the other list) hands the focus to the same key, or else to the first row.
+ * request just approved moves to the other list) hands the focus to the same key, or else to the row now at the same place in
+ * the list (the last row if the list got shorter), on the same button of it when it has one.
  */
 export function ListPage({ session, active, ready, title, intro, children }: { session: Session; active: Section; ready: boolean; title: string; intro?: string; children: ComponentChildren }) {
   const page = useRef<HTMLDivElement>(null);
@@ -20,11 +21,18 @@ export function ListPage({ session, active, ready, title, intro, children }: { s
   useFocusWhenReady(body, ready);
 
   const last = useRef<HTMLElement | null>(null);
+  const lastAt = useRef<{ row: number; action: string }>({ row: 0, action: '' });
   useEffect(() => {
     const el = page.current;
     if (!el) return;
     const onFocus = (e: Event) => {
-      last.current = body.current && body.current.contains(e.target as Node) ? (e.target as HTMLElement) : null; // the menu bar is never repaired
+      const t = e.target as HTMLElement;
+      last.current = body.current && body.current.contains(t) ? t : null; // the menu bar is never repaired
+      if (last.current) {
+        const rows = Array.prototype.slice.call(body.current!.querySelectorAll('[data-row]')) as HTMLElement[];
+        const key = t.getAttribute('data-key') || '';
+        lastAt.current = { row: Math.max(0, rows.indexOf(t.closest('[data-row]') as HTMLElement)), action: key.indexOf(':', key.indexOf(':') + 1) >= 0 ? key.slice(key.lastIndexOf(':')) : '' };
+      }
       // The first row is reached again: show the heading above it.
       const first = body.current && body.current.querySelector('[data-focusable]');
       if (first === e.target && el.scrollTop) el.scrollTop = 0;
@@ -38,7 +46,14 @@ export function ListPage({ session, active, ready, title, intro, children }: { s
     if (!b || !gone || b.contains(gone) || !ready || holdingMenuFocus()) return;
     const key = gone.getAttribute('data-key');
     const same = key ? b.querySelector<HTMLElement>('[data-key="' + key + '"]') : null;
-    const el = same || b.querySelector<HTMLElement>('[data-focusable]');
+    let el: HTMLElement | null = same;
+    if (!el) {
+      const rows = b.querySelectorAll<HTMLElement>('[data-row]');
+      const row = rows.length ? rows[Math.min(lastAt.current.row, rows.length - 1)] : null;
+      const buttons = row ? (Array.prototype.slice.call(row.querySelectorAll('[data-focusable]')) as HTMLElement[]) : [];
+      const act = lastAt.current.action;
+      el = (act && buttons.filter((x) => (x.getAttribute('data-key') || '').slice(-act.length) === act)[0]) || buttons[0] || b.querySelector<HTMLElement>('[data-focusable]');
+    }
     if (el) focusElement(el, (b.closest('.screen-root') as HTMLElement | null) || b);
   });
 

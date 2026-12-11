@@ -81,7 +81,7 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
         {info && icon('history', 'History', <HistoryIcon />)}
         <button data-focusable aria-label="Switch person" class="nav-btn nav-person" onClick={() => nav.reset([profilesScreen(f)])}>
           {info && <ProfileAvatar profile={session.profile} base={info.base} small />}
-          <span>{session.profile.username}</span>
+          <span class="nav-person-name">{session.profile.username}</span>
         </button>
         <span class="topbar-gap" />
         {info && info.where && <span class="where-label">{info.where === 'home' ? 'Home' : 'Away'}</span>}

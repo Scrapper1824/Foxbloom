@@ -121,6 +121,23 @@ describe('Requests screen', () => {
     expect(byKey('req:6:approve').classList.contains('focused')).toBe(true);
   });
 
+  it('approving the 2nd of 3 pending requests puts the focus on the new 2nd row, not the first', async () => {
+    const three = [req(1, { title: 'One' }), req(2, { title: 'Two' }), req(3, { title: 'Three' })];
+    let approved = false;
+    await mount({
+      '/api/requests': () => Promise.resolve(approved ? three.map((r) => (r.id === 2 ? { ...r, status: 'approved', decidedBy: 'ann' } : r)) : three),
+      'POST /api/requests/2/approve': () => {
+        approved = true;
+        return Promise.resolve({});
+      },
+    });
+    await press(byKey('req:2:approve'));
+    await digits('1234');
+    expect(byKey('req:2:approve')).toBeNull();
+    expect(host.querySelectorAll('.focused').length).toBe(1);
+    expect(byKey('req:3:approve').classList.contains('focused')).toBe(true);
+  });
+
   it('admin: Decline posts deny', async () => {
     const net = await mount({ '/api/requests': fixture, 'POST /api/requests/5/deny': {} });
     await press(byKey('req:5:decline'));

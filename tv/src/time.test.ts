@@ -26,5 +26,8 @@ describe('time helpers', () => {
   it('formatRate', () => {
     expect(formatRate(3.2 * 1024 * 1024)).toBe('3.2 MB/s');
     expect(formatRate(850 * 1024)).toBe('850 KB/s');
+    expect(formatRate(1023 * 1024)).toBe('1023 KB/s');
+    expect(formatRate(1048100)).toBe('1.0 MB/s'); // would round to "1024 KB/s"
+    expect(formatRate(1048575)).toBe('1.0 MB/s');
   });
 });

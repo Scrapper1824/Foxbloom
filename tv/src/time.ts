@@ -29,7 +29,7 @@ export function timeLeft(seconds: number): string {
 
 /** A speed: '3.2 MB/s', '850 KB/s'. */
 export function formatRate(bytesPerSecond: number): string {
-  const mb = bytesPerSecond / Math.pow(1024, 2);
-  if (mb >= 1) return mb.toFixed(1) + ' MB/s';
-  return Math.max(1, Math.round(bytesPerSecond / 1024)) + ' KB/s';
+  const kb = Math.max(1, Math.round(bytesPerSecond / 1024));
+  if (kb >= 1024) return (bytesPerSecond / Math.pow(1024, 2)).toFixed(1) + ' MB/s'; // not '1024 KB/s'
+  return kb + ' KB/s';
 }

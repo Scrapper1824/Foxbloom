@@ -37,7 +37,10 @@ export interface Playback {
   play(): void;
   pause(): void;
   toggle(): void;
-  seek(t: number): void;
+  /** `slack` (s) is added to how far from `t` still counts as arrived (a jump aimed ahead of the party lands that much short). */
+  seek(t: number, slack?: number): void;
+  /** Where the stream really ended (s), 0 until it has; can be a little short of the length. */
+  endedAt: number;
   /** Starts the stream again at `t` (a watch party whose video ended while the party played on). */
   restartAt(t: number, play: boolean): void;
   chooseAudio(order: number): void;
@@ -96,6 +99,7 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
     /** A jump in progress: the bar shows this time until the video gets there (or the stream restarts there). */
     seekTarget: null as number | null,
     seekGen: 0,
+    endedAt: 0,
   }).current;
 
   const endHls = (id: string) => {
@@ -147,6 +151,7 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
     const gen = ++r.gen;
     r.started = false;
     r.ended = false;
+    r.endedAt = 0;
     r.seekTarget = null;
     r.seekGen++;
     r.last = { at: at, audio: a, play: play };
@@ -196,6 +201,8 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
       if (!r.live) return;
       r.playing = false;
       r.ended = true;
+      const real = now();
+      r.endedAt = real > 0 ? real : duration;
       save(duration);
       setTime(duration);
       setSt((s) => Object.assign({}, s, { phase: 'ended', playing: false, buffering: false }));
@@ -261,6 +268,7 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
     playing: st.playing,
     buffering: st.buffering,
     time: time,
+    endedAt: r.endedAt,
     liveTime: now,
     duration: duration,
     audio: audio,
@@ -270,7 +278,7 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
     play: play,
     pause: pause,
     toggle: () => (r.playing ? pause() : play()),
-    seek(t: number) {
+    seek(t: number, slack: number = 0) {
       if (!r.started) return;
       const to = Math.min(Math.max(0, t), Math.max(0, duration - 0.5));
       setTime(to);
@@ -286,7 +294,7 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
         checked = true;
         r.seekTarget = null;
         const at = r.started && !r.broken ? p.time() : 0;
-        if (Math.abs(at - to) <= SEEK_SLACK) {
+        if (Math.abs(at - to) <= SEEK_SLACK + slack) {
           r.lastTime = at;
           return;
         }

@@ -301,6 +301,9 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
     bufSince: 0,
     /** A restart of an ended stream has been asked for and the phase has not changed yet. */
     restarting: false,
+    restartedFor: null as unknown,
+    /** The party state last pushed (position, time, playing), to tell a real seek or play/pause from a repeat. */
+    pushed: null as { playing: boolean; position: number; at: number } | null,
   }).current;
 
   const send = (cmd: ClientCommand): boolean => {
@@ -330,7 +333,12 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   /** Where the party is now (s). */
   const partyPosition = (p: PartyBinding) => (p.state.playing ? expectedPosition(p.state, p.clock.now()) : p.state.position);
   /** The party is at the end of this video (a second or less from it). */
-  const partyAtEnd = (p: PartyBinding) => partyPosition(p) >= duration - 1;
+  const partyAtEnd = (p: PartyBinding) => {
+    const b = pbRef.current;
+    // Where this stream really ended (a converted stream can end a second or two short of the probed length).
+    const stop = b.phase === 'ended' && b.endedAt > 0 ? Math.min(duration, b.endedAt) - 2 : duration;
+    return partyPosition(p) >= Math.min(duration - 1, stop);
+  };
   /** Where the video is right now, from the player itself (the number the screen shows is up to 250 ms old, and frozen while paused). */
   const liveTime = (b: Playback) => b.liveTime();
   /**
@@ -339,20 +347,24 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
    */
   const jumpTo = (b: Playback, want: number, running: boolean) => {
     const end = Math.max(0, duration - 0.5);
+    const lead = running ? pr.lag : 0;
     pr.lastSeek = Date.now();
     pr.jump = { running: running };
-    b.seek(Math.min(end, want + (running ? pr.lag : 0)));
+    // Already out of data when we jump: this buffering is the jump's too (it gets the same excuse as a fresh one).
+    if (b.buffering) pr.bufSince = pr.lastSeek;
+    b.seek(Math.min(end, want + lead), lead);
   };
   /** The video ended while the party plays on earlier in it: starts the stream again where the party is. */
   const resumeEnded = (p: PartyBinding, b: Playback) => {
-    if (pr.restarting || partyAtEnd(p)) return;
+    if (pr.restarting || pr.restartedFor === p.state || partyAtEnd(p)) return;
     pr.restarting = true;
+    pr.restartedFor = p.state; // one restart for each state the party pushes
     setCountdown(null);
     b.restartAt(Math.min(partyPosition(p), Math.max(0, duration - 0.5)), false);
   };
 
   /** Makes the video match the party's state: play or pause, and the position when it's off by more than a jump is worth. */
-  const applyParty = () => {
+  const applyParty = (fresh: boolean = false) => {
     const p = partyRef.current;
     const b = pbRef.current;
     if (!p) return;
@@ -374,7 +386,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
     const delay = s.at - now;
     const aim = delay > 0 ? s.position : target;
     // Just after a jump of ours the position is not judged again (the tick keeps a playing video in step).
-    if (Math.abs(at - aim) > 1 && (!b.playing || Date.now() - pr.lastSeek > pr.settleMs)) jumpTo(b, aim, delay <= 0);
+    if (Math.abs(at - aim) > 1 && (fresh || !b.playing || Date.now() - pr.lastSeek > pr.settleMs)) jumpTo(b, aim, delay <= 0);
     if (delay > 0) {
       // Everyone starts on the same server instant.
       if (b.playing) b.pause();
@@ -485,7 +497,18 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   // Each pushed state is applied once, and so is a stream becoming ready to play.
   useEffect(() => {
     if (!party) return;
-    applyParty();
+    // A real seek or play/pause by someone (the state's position, start instant or playing changed) is followed at once, whatever
+    // wait the missed jumps left: that wait is about a TV that lands late, not about a party that moved.
+    const st = party.state;
+    const was = pr.pushed;
+    const fresh = !!was && (was.playing !== st.playing || was.position !== st.position || was.at !== st.at);
+    pr.pushed = { playing: st.playing, position: st.position, at: st.at };
+    if (fresh) {
+      pr.missed = 0;
+      pr.settleMs = PARTY_SETTLE_MS;
+      pr.jump = null;
+    }
+    applyParty(fresh);
     if (pr.sentSeek) {
       pr.sentSeek = false;
       setScrub(null); // the bar was held at the chosen time until the party answered

@@ -380,6 +380,87 @@ describe('watch party in the player', () => {
     });
   });
 
+  describe('round 2', () => {
+    const late = () => {
+      const l = new LatePlayer();
+      player = l;
+      return l;
+    };
+    const startsOf = () => net.requests.filter((r) => r.method === 'POST' && r.path === '/api/play/movie/5/start');
+
+    it('a seek by a friend is applied at once even while the wait after missed jumps is long', async () => {
+      const l = late();
+      l.shortBy = 6.3;
+      await mount();
+      await connect();
+      await push(stateMsg(true, 0));
+      l.t = 60;
+      await run(23000); // the jumps keep missing: the wait is 12 s now
+      const before = l.seeks.length;
+      await push({ ...stateMsg(true, 800), state: { playing: true, position: 800, at: Date.now(), version: 5 } });
+      await run(1000);
+      expect(l.seeks.length).toBeGreaterThan(before);
+      expect(l.seeks[before]).toBeGreaterThan(799);
+      expect(l.seeks[before]).toBeLessThan(806);
+    });
+
+    it('a jump made while the video was already buffering is excused for its rebuffer for up to 5 s', async () => {
+      const l = late();
+      l.lateMs = 4000;
+      await mount();
+      const s = await connect();
+      await push(stateMsg(true, 0));
+      await act(async () => l.buffer(true)); // already out of data
+      await wait(450); // a tick sees it (and is a moment from calling it a stall)
+      await push({ ...stateMsg(true, 500), state: { playing: true, position: 500, at: Date.now(), version: 5 } });
+      expect(l.seeks.length).toBe(1);
+      await run(4500);
+      expect(s.commands().filter((c) => c.t === 'buffering' && c.on === true)).toEqual([]);
+    });
+
+    it('a transcode that ends 1-2 s short of the probed length does not restart; a paused party before that point restarts once', async () => {
+      await mount({}, {}, { ...movie, next: { id: 6, label: 'S01E02' } });
+      await connect();
+      await push(stateMsg(false, 1198.5));
+      player.t = 1198; // the stream really ended here
+      await act(async () => player.end());
+      await settle();
+      await run(1000);
+      expect(startsOf().length).toBe(1);
+      expect(host.textContent).toContain('Up next');
+    });
+
+    it('restarts at most once for one party state', async () => {
+      await mount({}, {}, { ...movie, next: { id: 6, label: 'S01E02' } });
+      await connect();
+      await push(stateMsg(false, 100));
+      await run(2000);
+      player.t = 600;
+      await act(async () => player.end());
+      await settle();
+      await run(1000);
+      expect(startsOf().length).toBe(2);
+      await act(async () => player.end()); // ends again at once, the party has not moved
+      await settle();
+      await run(1500);
+      expect(startsOf().length).toBe(2);
+    });
+
+    it('a jump that aims 4.5 s ahead does not restart the stream because the TV is still behind at the 1.5 s check', async () => {
+      const l = late();
+      l.lateMs = 4500;
+      await mount();
+      await connect();
+      await push(stateMsg(true, 0));
+      l.t = 60;
+      await run(1000);
+      l.shortBy = 8; // from now on a jump lands 8 s short, and plays on
+      await run(6000);
+      expect(l.seeks.length).toBeGreaterThanOrEqual(2);
+      expect(startsOf().length).toBe(1);
+    });
+  });
+
   it('judges a paused video by the player\'s own clock, not the last number it showed', async () => {
     await mount();
     await connect(false, 100);
@@ -467,6 +548,8 @@ describe('watch party in the player', () => {
       const s = await connect();
       await push(stateMsg(true, 100));
       expect(starts().length).toBe(1);
+      await run(2000); // the jump has landed
+      player.t = 1190; // the stream ran to its end while the party is far earlier
       await act(async () => player.end());
       await settle();
       await run(600);

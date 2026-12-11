@@ -66,6 +66,9 @@ describe('Details', () => {
     expect(ratings.length).toBe(2);
     expect(ratings[1].textContent).toContain('IMDb');
     expect(ratings[1].textContent).toContain('8.1');
+    // The source is named once (its logo), as on the website: not "TMDB 7.5 TMDB".
+    expect(ratings[0].textContent).toBe('TMDB7.5');
+    expect(ratings[1].textContent).toBe('IMDb8.1');
     expect(host.textContent).toContain(info.overview);
     expect(host.textContent).toContain('Korean');
   });

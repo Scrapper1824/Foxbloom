@@ -34,6 +34,8 @@ export interface PartyLink {
   close(): void;
 }
 
+/** A socket must stay open this long (ms) before the reconnect backoff starts over. */
+const STABLE_MS = 5000;
 const OPEN = 1;
 const CONNECTING = 0;
 
@@ -49,6 +51,7 @@ export function connectParty(session: Session, partyId: string, on: (c: PartyCon
   let openedAt = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let pingTimer: ReturnType<typeof setTimeout> | undefined;
+  let stableTimer: ReturnType<typeof setTimeout> | undefined;
 
   const emit = () => {
     if (stopped) return;
@@ -75,6 +78,7 @@ export function connectParty(session: Session, partyId: string, on: (c: PartyCon
     stopped = true;
     clearTimeout(retryTimer);
     clearTimeout(pingTimer);
+    clearTimeout(stableTimer);
     const s = ws;
     ws = null;
     if (s) {
@@ -89,6 +93,7 @@ export function connectParty(session: Session, partyId: string, on: (c: PartyCon
     ws = null;
     clearTimeout(retryTimer);
     clearTimeout(pingTimer);
+    clearTimeout(stableTimer);
     if (s) {
       s.onopen = s.onmessage = s.onclose = s.onerror = null;
       if (s.readyState === CONNECTING || s.readyState === OPEN) s.close(1000);
@@ -143,13 +148,23 @@ export function connectParty(session: Session, partyId: string, on: (c: PartyCon
         } catch (_e) {
           return retry(false);
         }
-        const sock = new WebSocketImpl(url);
+        let sock: WebSocket;
+        try {
+          sock = new WebSocketImpl(url);
+        } catch (_e) {
+          return retry(false);
+        }
         ws = sock;
         let opened = false;
         sock.onopen = () => {
           if (stopped || ws !== sock) return;
           opened = true;
-          attempt = 0;
+          // Only a socket that stays open for a while earns a fresh backoff: one that is accepted and closed again at once
+          // (a proxy, a full server) would otherwise be retried every half second forever.
+          clearTimeout(stableTimer);
+          stableTimer = setTimeout(() => {
+            attempt = 0;
+          }, STABLE_MS);
           openedAt = Date.now();
           snap.connection++;
           set('live');
@@ -177,6 +192,7 @@ export function connectParty(session: Session, partyId: string, on: (c: PartyCon
         sock.onclose = (e) => {
           if (stopped || ws !== sock) return;
           clearTimeout(pingTimer);
+          clearTimeout(stableTimer);
           ws = null;
           const outcome = closeOutcome(e.code, e.reason);
           if (outcome === 'ended') return finish('ended');

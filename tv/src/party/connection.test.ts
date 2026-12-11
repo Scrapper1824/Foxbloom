@@ -188,10 +188,47 @@ describe('connectParty', () => {
     await flush();
     expect(FakeSocket.all.length).toBe(3);
     FakeSocket.all[2].open();
+    await vi.advanceTimersByTimeAsync(5000); // it stayed open long enough to count as a good connection
     FakeSocket.all[2].drop(1006);
     await vi.advanceTimersByTimeAsync(500);
     await flush();
     expect(FakeSocket.all.length).toBe(4);
+  });
+
+  it('a socket that is accepted and closed again at once keeps backing off', async () => {
+    start();
+    await flush();
+    const waits = [500, 1000, 2000];
+    for (let i = 0; i < 3; i++) {
+      FakeSocket.all[i].open();
+      FakeSocket.all[i].drop(1006);
+      await vi.advanceTimersByTimeAsync(waits[i] - 1);
+      expect(FakeSocket.all.length).toBe(i + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      await flush();
+      expect(FakeSocket.all.length).toBe(i + 2);
+    }
+  });
+
+  it('a WebSocket that cannot even be made is tried again after the backoff', async () => {
+    let made = 0;
+    class Throwing extends FakeSocket {
+      constructor(url: string) {
+        if (++made === 1) throw new Error('SecurityError');
+        super(url);
+      }
+    }
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+    const net = routeFetch({ '/api/party/p1': partyInfo, 'POST /api/party/p1/socket-ticket': () => Promise.resolve({ ticket: 't' }) });
+    seen = [];
+    connectParty(new Session(profile, net.fetchFn), 'p1', (c) => seen.push(c), Throwing as unknown as typeof WebSocket);
+    await flush();
+    expect(made).toBe(1);
+    expect(last().status).toBe('reconnecting');
+    await vi.advanceTimersByTimeAsync(500);
+    await flush();
+    expect(made).toBe(2);
+    expect(FakeSocket.all.length).toBe(1);
   });
 
   it('a busy ticket (429) is tried again after the backoff', async () => {

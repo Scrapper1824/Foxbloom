@@ -53,7 +53,10 @@ describe('banner layering', () => {
   it('paints the text, top bar and page bodies above the artwork', () => {
     expect(z('.banner-text')).toBeGreaterThan(z('.banner-media'));
     expect(z('.topbar.over')).toBeGreaterThan(z('.banner-media'));
-    expect(z('.browse-body')).toBeGreaterThan(z('.ambient'));
-    expect(z('.title-body')).toBeGreaterThan(z('.ambient'));
+    ['.banner-text', '.topbar', '.row-section', '.title-head', '.title-episodes'].forEach((sel) => expect(z(sel)).toBeGreaterThan(0));
+  });
+  it('leaves no positioned box between the art and .screen-root, so the art is not clipped', () => {
+    ['.browse', '.browse-body', '.title-page', '.title-body', '.banner'].forEach((sel) => expect(body(sel)).not.toMatch(/position:/));
+    expect(body('.screen-root')).toContain('position: relative');
   });
 });

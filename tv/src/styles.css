@@ -97,7 +97,7 @@ p { color: var(--muted); font-size: 28px; }
 
 /* Task 9 screens: home, library, title, search */
 .browse { display: flex; flex-direction: column; height: 100%; }
-.topbar { flex: none; }
+.topbar { position: relative; z-index: 1; flex: none; }
 .topbar-row { display: flex; align-items: center; }
 .topbar-row > * + * { margin-left: 16px; }
 .topbar-gap { flex: 1; }
@@ -106,7 +106,7 @@ p { color: var(--muted); font-size: 28px; }
 .nav-btn.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .where-label { color: var(--muted); font-size: 24px; }
 .update-notice { margin: 8px 0 0; color: var(--muted); font-size: 26px; }
-.browse-body { position: relative; z-index: 1; flex: 1; overflow: hidden; padding-top: 8px; }
+.browse-body { flex: 1; overflow: hidden; padding-top: 8px; }
 .loading { margin: 40px 0; }
 .load-error { display: flex; flex-direction: column; align-items: center; margin-top: 120px; }
 
@@ -124,7 +124,7 @@ p { color: var(--muted); font-size: 28px; }
 .hero-overview { margin: 0 0 20px; color: var(--text); max-height: 108px; overflow: hidden; line-height: 36px; }
 .hero-buttons { justify-content: flex-start; margin: 0; }
 
-.row-section { margin: 8px 0 4px; }
+.row-section { position: relative; z-index: 1; margin: 8px 0 4px; }
 .row-title { font-size: 34px; margin: 0 0 4px; }
 /* 40px taller than the tiles: they start 20px down (RING in PosterRow), leaving room for the focus ring and its 6% growth. */
 .poster-row { overflow: hidden; height: 460px; }
@@ -147,11 +147,11 @@ p { color: var(--muted); font-size: 28px; }
 .poster-grid { overflow: hidden; }
 
 .title-page { height: 100%; overflow: hidden; }
-.title-body { position: relative; z-index: 1; height: 100%; }
+.title-body { height: 100%; }
 /* The Title page's art is 700px tall; the in-flow banner is the part below the top padding. */
 .title-page .banner { height: 646px; }
 .title-page .banner-media { height: 700px; }
-.title-head { position: relative; display: flex; margin-top: -400px; margin-bottom: 24px; }
+.title-head { position: relative; z-index: 1; display: flex; margin-top: -400px; margin-bottom: 24px; }
 .title-head > * + * { margin-left: 48px; }
 .title-poster { width: 300px; height: 450px; object-fit: cover; border-radius: var(--r-card); flex: none; }
 .title-info { flex: 1; }
@@ -163,6 +163,7 @@ p { color: var(--muted); font-size: 28px; }
 .season-chip { font: inherit; font-size: 28px; padding: 10px 28px; color: var(--text); background: var(--fill-hover); border: 4px solid transparent; border-radius: var(--r-chip); }
 .season-chip.current { background: rgba(255, 255, 255, 0.1); }
 .season-chip.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.title-episodes { position: relative; z-index: 1; }
 .episode-list { display: flex; flex-direction: column; }
 .episode-list > * + * { margin-top: 8px; }
 .episode { display: flex; align-items: center; width: 100%; padding: 12px 24px; font: inherit; font-size: 28px; text-align: left; color: var(--text); background: var(--fill); border: 4px solid transparent; border-radius: var(--r-ctl); }

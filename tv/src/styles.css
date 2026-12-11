@@ -109,6 +109,8 @@ p { color: var(--muted); font-size: 28px; }
 .nav-icon { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0; color: var(--muted); background: transparent; border: 4px solid transparent; border-radius: 50%; }
 .nav-icon.current { background: var(--fill-active); color: var(--text); }
 .nav-icon.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.nav-badge { position: absolute; top: -4px; right: -6px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px; background: var(--text); color: var(--bg); font-size: 20px; font-weight: 700; line-height: 28px; text-align: center; }
+.nav-icon.focused .nav-badge { background: var(--accent-ink); color: var(--accent); }
 .nav-icon-label { display: none; position: absolute; top: 60px; left: 50%; width: 160px; margin-left: -80px; font-size: 20px; text-align: center; color: var(--text); }
 .nav-icon.focused .nav-icon-label { display: block; }
 .where-label { color: var(--muted); font-size: 24px; }
@@ -505,3 +507,10 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .storage-other { display: block; height: 100%; background: #6b7283; }
 .storage-drive.low .storage-free { color: var(--danger); }
 .storage-legend { font-size: 22px; color: var(--muted); }
+
+/* Stage 3: invite popup (drawn over the screen on top, the player too). */
+.invite-popup { position: fixed; top: 150px; right: 64px; z-index: 10; width: 560px; padding: 24px 32px; }
+.invite-popup p { margin: 0; }
+.invite-popup-head { font-size: 26px; color: var(--muted); }
+.invite-popup-title { margin: 6px 0 16px; font-size: 36px; font-weight: 700; color: var(--text); }
+.invite-popup-actions > * + * { margin-left: 16px; }

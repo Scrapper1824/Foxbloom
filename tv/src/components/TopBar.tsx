@@ -17,9 +17,12 @@ import { downloadsScreen } from '../screens/Downloads';
 import { historyScreen } from '../screens/History';
 import { statsScreen } from '../screens/Stats';
 import { settingsScreen } from '../settings/Settings';
-import { DownloadsIcon, HistoryIcon, RequestsIcon, SettingsIcon, StatsIcon } from './icons';
+import { notificationsScreen } from '../screens/Notifications';
+import { ensureInvites } from './InvitePopup';
+import { unreadCount, useNotificationList } from '../notifications';
+import { BellIcon, DownloadsIcon, HistoryIcon, RequestsIcon, SettingsIcon, StatsIcon } from './icons';
 
-export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'search' | 'requests' | 'downloads' | 'history' | 'stats' | 'settings';
+export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'search' | 'requests' | 'downloads' | 'history' | 'stats' | 'settings' | 'notifications';
 
 export const UPDATE_NOTICE = 'A TV app update is ready — run Foxbloom TV Setup on your PC';
 
@@ -35,6 +38,10 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
     };
   }, [session]);
 
+  // Watching for invites starts with the first menu bar of a person and goes on under every screen, the player too.
+  useEffect(() => ensureInvites(session), [session]);
+  const unread = unreadCount(useNotificationList(session));
+
   // The icons arrive with the answer; one that was just chosen on the page before has the focus waiting for it.
   const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -46,7 +53,7 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
   const f = session.fetchFn;
   const target = (to: Section): Screen =>
     to === 'library' ? libraryScreen(session) : to === 'watchlist' ? watchlistScreen(session) : to === 'discover' ? discoverScreen(session)
-    : to === 'requests' ? requestsScreen(session) : to === 'downloads' ? downloadsScreen(session) : to === 'history' ? historyScreen(session) : to === 'stats' ? statsScreen(session) : to === 'settings' ? settingsScreen(session) : searchScreen(session);
+    : to === 'requests' ? requestsScreen(session) : to === 'downloads' ? downloadsScreen(session) : to === 'history' ? historyScreen(session) : to === 'stats' ? statsScreen(session) : to === 'settings' ? settingsScreen(session) : to === 'notifications' ? notificationsScreen(session) : searchScreen(session);
   const go = (to: Section) => {
     if (to === active) return;
     // Home is the base under the other sections, so Back from them lands on Home.
@@ -68,6 +75,14 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
       <span class="nav-icon-label">{label}</span>
     </button>
   );
+  // The bell: its count shows beside it while there is anything unread.
+  const bell = (
+    <button data-focusable data-key={NAV_PREFIX + 'notifications'} aria-label={unread > 0 ? 'Notifications, ' + unread + ' unread' : 'Notifications'} class={'nav-icon' + (active === 'notifications' ? ' current' : '')} onClick={() => go('notifications')}>
+      <BellIcon />
+      {unread > 0 && <span class="nav-badge">{unread > 9 ? '9+' : unread}</span>}
+      <span class="nav-icon-label">Notifications</span>
+    </button>
+  );
   const update = !!(info && info.version && isNewer(info.version, __APP_VERSION__));
   return (
     <header ref={bar} class={'topbar' + (over ? ' over' : '') + (over && scrolled ? ' scrolled' : '')}>
@@ -83,6 +98,7 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
         {info && icon('history', 'History', <HistoryIcon />)}
         {info && info.role === 'admin' && icon('stats', 'Statistics', <StatsIcon />)}
         {info && icon('settings', 'Settings', <SettingsIcon />)}
+        {info && bell}
         <button data-focusable aria-label="Switch person" class="nav-btn nav-person" onClick={() => nav.reset([profilesScreen(f)])}>
           {info && <ProfileAvatar profile={session.profile} base={info.base} small />}
           <span class="nav-person-name">{session.profile.username}</span>

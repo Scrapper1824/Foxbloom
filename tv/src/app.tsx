@@ -5,6 +5,7 @@ import { focusElement, focusFirst, moveFocus } from './focus';
 import { holdingMenuFocus, peekPendingFocus, setPendingFocus, takePendingFocus } from './restore';
 import { keyFromEvent } from './remote';
 import { androidBridge } from './platform';
+import { OverlayHost } from './overlay';
 
 declare const tizen: any;
 
@@ -140,6 +141,7 @@ export function App({ initial }: { initial: Screen }) {
         ) : (
           top.render()
         )}
+        <OverlayHost />
       </div>
     </NavContext.Provider>
   );

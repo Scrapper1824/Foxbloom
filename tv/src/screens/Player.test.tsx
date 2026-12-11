@@ -9,6 +9,8 @@ import { Session } from '../session';
 import type { FetchFn } from '../connection';
 import type { TvPlayer } from '../player/types';
 import { playerScreen } from './Player';
+import { ensureInvites, stopInvites } from '../components/InvitePopup';
+import { sharedNotifications } from '../notifications';
 
 const profile: Profile = { userId: 1, username: 'ann', token: 'tok1', pin: null, failedPins: 0, lockedUntil: 0 };
 const info = {
@@ -20,13 +22,14 @@ const info = {
 interface Call { method: string; path: string; body: any }
 
 /** Answers the player's requests and records them (method, path, parsed body). */
-function playFetch(start: Record<string, unknown>, opts: { info?: unknown; pendingAfter?: number } = {}): { fetchFn: FetchFn; calls: Call[] } {
+function playFetch(start: Record<string, unknown>, opts: { info?: unknown; pendingAfter?: number; notifications?: () => unknown[] } = {}): { fetchFn: FetchFn; calls: Call[] } {
   const calls: Call[] = [];
   const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) });
   const fetchFn: FetchFn = (url, init) => {
     const path = url.replace(/^https?:\/\/[^/]+/, '');
     const method = (init && init.method) || 'GET';
     calls.push({ method, path, body: init && init.body ? JSON.parse(init.body) : undefined });
+    if (path === '/api/notifications' && opts.notifications) return ok({ unread: 0, items: opts.notifications() });
     if (path === '/api/play/movie/5/info') return ok(opts.info || info);
     if (path === '/api/play/movie/5/start') {
       // After `pendingAfter` answers, /start never answers (a restart still in progress).
@@ -131,9 +134,10 @@ describe('Player', () => {
   });
 
   /** A screen that opens the player straight away, so Back has somewhere to go. */
-  const mount = async (fetchFn: FetchFn, player: FakePlayer) => {
+  const mount = async (fetchFn: FetchFn, player: FakePlayer, withInvites = false) => {
     saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
     const session = new Session(profile, fetchFn);
+    if (withInvites) ensureInvites(session);
     let pushed = false;
     function Launcher() {
       const nav = useNav();
@@ -147,6 +151,7 @@ describe('Player', () => {
       render(<App initial={{ name: 'launch', render: () => <Launcher /> }} />, host);
     });
     await settle();
+    return session;
   };
   const starts = (calls: Call[]) => calls.filter((c) => c.path === '/api/play/movie/5/start');
 
@@ -433,5 +438,57 @@ describe('Player', () => {
     const put = f.calls.filter((c) => c.method === 'PUT');
     expect(put.length).toBe(1);
     expect(put[0].body.position).toBe(120);
+  });
+
+  describe('an invite while the video plays', () => {
+    afterEach(() => stopInvites());
+    const invite = { id: 1, kind: 'party_invite', payload: { partyId: 'pa1', from: 'bob', title: 'Dune', subtitle: null, poster: null }, createdAt: new Date().toISOString(), read: false, active: true };
+    const setup = async () => {
+      let notes: unknown[] = [];
+      const f = playFetch({ mode: 'direct', url: '/api/play/direct/movie/5', reason: 'ok', streamToken: 'st1' }, { notifications: () => notes });
+      const p = new FakePlayer();
+      const session = await mount(f.fetchFn, p, true);
+      p.t = 100;
+      await wait(400);
+      notes = [invite];
+      await act(async () => {
+        await sharedNotifications(session).refresh();
+      });
+      await settle();
+      return { f, p };
+    };
+
+    it('is drawn over the player while the player keeps the focus and the video keeps playing', async () => {
+      const { p } = await setup();
+      const popup = host.querySelector('.invite-popup') as HTMLElement;
+      expect(popup).not.toBeNull();
+      expect(popup.textContent).toContain('bob invited you to watch');
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('bar');
+      expect(p.playing).toBe(true);
+      // A seek key still seeks the video, not the popup.
+      press(39);
+      await wait(2400);
+      expect(p.seeks).toEqual([110]);
+    });
+
+    it('Up from the bar reaches Join, the arrows then move within the card and never seek, Down goes back to the bar', async () => {
+      const { p } = await setup();
+      press(38);
+      await settle();
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('popup:join');
+      press(39);
+      await wait(2400);
+      expect(p.seeks).toEqual([]);
+      press(40);
+      await settle();
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('bar');
+    });
+
+    it('is gone after 30 seconds, the bar still has the focus', async () => {
+      await setup();
+      await wait(30000);
+      expect(host.querySelector('.invite-popup')).toBeNull();
+      expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('bar');
+    });
   });
 });

@@ -9,6 +9,7 @@ import type { AuthStatus } from '../types';
 import { AddPerson } from './AddPerson';
 import { Connect } from './Connect';
 import { forgetAdminPin } from '../adminPin';
+import { stopInvites } from '../components/InvitePopup';
 import { homeScreen } from './Home';
 import { SetPin, VerifyPin } from './PinPad';
 import { useFocusFirst } from './useFocus';
@@ -64,7 +65,10 @@ export function Profiles({ fetchFn }: { fetchFn?: FetchFn }) {
   const base = where ? where.base : publicUrl;
 
   // Whoever was admin-unlocked before, this ends it.
-  useEffect(() => forgetAdminPin(), []);
+  useEffect(() => {
+    forgetAdminPin();
+    stopInvites();
+  }, []);
 
   // Each person's current picture, asked with their own sign-in (best effort: offline keeps the saved one).
   useEffect(() => {

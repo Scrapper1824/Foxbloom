@@ -67,20 +67,20 @@ describe('TopBar', () => {
 
   const icons = () => (Array.prototype.slice.call(host.querySelectorAll('.nav-icon')) as HTMLElement[]);
 
-  it('shows Requests, Downloads, History, Statistics and Settings icons to an admin, each with its name', async () => {
+  it('shows Requests, Downloads, History, Statistics, Settings and Notifications icons to an admin, each with its name', async () => {
     await mount('home', { role: 'admin' });
-    expect(icons().map((b) => b.getAttribute('data-key'))).toEqual(['nav-requests', 'nav-downloads', 'nav-history', 'nav-stats', 'nav-settings']);
-    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Requests', 'Downloads', 'History', 'Statistics', 'Settings']);
+    expect(icons().map((b) => b.getAttribute('data-key'))).toEqual(['nav-requests', 'nav-downloads', 'nav-history', 'nav-stats', 'nav-settings', 'nav-notifications']);
+    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Requests', 'Downloads', 'History', 'Statistics', 'Settings', 'Notifications']);
   });
 
   it('shows a plain user Downloads, History and Settings (their Account page) only', async () => {
     await mount('home', { role: 'user', needsApproval: false });
-    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Downloads', 'History', 'Settings']);
+    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Downloads', 'History', 'Settings', 'Notifications']);
   });
 
   it('shows a user whose requests need approval the Requests icon too', async () => {
     await mount('home', { role: 'user', needsApproval: true });
-    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Requests', 'Downloads', 'History', 'Settings']);
+    expect(icons().map((b) => b.getAttribute('aria-label'))).toEqual(['Requests', 'Downloads', 'History', 'Settings', 'Notifications']);
   });
 
   it('shows no icons until the server has said who this is', async () => {

@@ -325,6 +325,8 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
     if (pb.phase === 'failed' || pb.phase === 'starting') return false;
     const hidden = !controls;
     poke();
+    // The focus is on the invite popup (it was reached with Up): its buttons keep these keys, the video neither seeks nor skips.
+    if ((key === 'left' || key === 'right' || key === 'ok' || key === 'up' || key === 'down') && document.querySelector('.invite-popup .focused')) return false;
     if (key === 'back') {
       if (!menu) return false; // App leaves the screen; leaving saves the progress
       setMenu(false);

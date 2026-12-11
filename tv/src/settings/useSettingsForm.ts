@@ -60,6 +60,30 @@ export interface GpuTestResult {
   advice: string;
 }
 
+/** /api/system/autostart */
+export interface Autostart {
+  supported: boolean;
+  enabled: boolean;
+}
+
+/** /api/system/update */
+export interface UpdateInfo {
+  current: string;
+  repo: string | null;
+  latest: { version: string; name: string; notes: string; url: string; publishedAt: string } | null;
+  available: boolean;
+  checkedAt: string | null;
+  error: string | null;
+  job: { state: 'idle' | 'downloading' | 'installing' | 'building' | 'restarting' | 'failed' | 'done'; error: string | null; log: string[]; target: string | null };
+}
+/** An update being installed: the version it started from, and what the TV last saw of it. */
+export interface Installing {
+  from: string | null;
+  wentDown: boolean;
+  sawSteps: boolean;
+  text: string;
+}
+
 /** The settings a service's test reads: changing one of them makes an earlier answer stale. */
 const TEST_KEYS: Record<string, Array<keyof Settings>> = {
   tmdb: ['tmdbApiKey'],
@@ -103,6 +127,11 @@ export class SettingsStore {
   scan: ScanStatus | null = null;
   /** Check now (Downloading): what it found. */
   monitor: string | null = null;
+  /** System: the update as last seen, the install in progress (it outlives the PIN screen), and how the last one ended. */
+  update: UpdateInfo | null = null;
+  autostart: Autostart | null = null;
+  install: Installing | null = null;
+  installNote: { ok: boolean; text: string } | null = null;
   /** The graphics card test's answer (Playback). */
   gpu: GpuTestResult | null = null;
 

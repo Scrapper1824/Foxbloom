@@ -69,10 +69,22 @@ export interface Episode {
   overview: string | null;
   has_file: boolean;
   aired: boolean;
+  /** Wanted: Foxbloom downloads it when it is missing. */
+  monitored: boolean;
+  downloading: boolean;
 }
 
 /** /api/media/:id */
 export interface MediaDetail extends Media {
+  /** Keeps looking for the movie / downloads new episodes. */
+  monitored: boolean;
+  anime_audio: 'sub' | 'dub' | null;
+  /** Where the title lives on the server's disk (shown to admins). */
+  root_folder: string;
+  folder_name: string;
+  file_path: string | null;
+  /** The search for releases: running now, or how the last one ended. */
+  search: { running: boolean; step: string | null; message: string | null; finishedAt: string | null };
   episodes: Episode[];
   /** What the Play button starts; null when nothing is downloaded. */
   play: { kind: 'movie' | 'episode'; id: number; label: string | null; episodeTitle: string | null; resume: boolean; minutesLeft: number | null } | null;

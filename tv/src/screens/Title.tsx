@@ -1,13 +1,17 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNav, type Nav, type Screen } from '../app';
-import type { Session } from '../session';
+import type { Session, SessionInfo } from '../session';
 import { sized, type Episode, type MediaDetail, type PlayItem, type Progress } from '../types';
 import { Segmented } from '../components/Segmented';
+import { ToggleChip } from '../components/ToggleChip';
 import { TopBar } from '../components/TopBar';
-import { LoadError, useLoad } from './useLoad';
+import { LoadError } from './useLoad';
+import { usePoll } from './usePoll';
+import { ActionState, useActionState } from './actionState';
 import { useFocusWhenReady } from './useFocus';
 import { useBannerScroll, useScrolled } from './useScrolled';
 import { playerScreen } from './Player';
+import { releasesScreen } from './Releases';
 
 /** The one place that starts playback. */
 export function openPlayer(nav: Nav, session: Session, item: PlayItem): void {
@@ -15,8 +19,16 @@ export function openPlayer(nav: Nav, session: Session, item: PlayItem): void {
 }
 
 export function titleScreen(session: Session, mediaId: number): Screen {
-  return { name: 'title', render: () => <Title session={session} mediaId={mediaId} /> };
+  // Made once per opening: what the buttons are doing outlives the PIN screen and dialogs that cover the page.
+  const actions = new ActionState();
+  return { name: 'title', render: () => <Title session={session} mediaId={mediaId} actions={actions} /> };
 }
+
+/** While a search for releases runs the page asks again every 3 s; otherwise it only changes when the person does something. */
+const SEARCH_POLL_MS = 3000;
+const pollMs = (m: MediaDetail | null) => (m && m.search && m.search.running ? SEARCH_POLL_MS : 0);
+/** A finished search's message stays on the page for this long. */
+const NOTICE_MS = 30 * 60000;
 
 const SPECIALS = 0;
 const seasonName = (n: number) => (n === SPECIALS ? 'Specials' : 'Season ' + n);
@@ -50,10 +62,28 @@ function EpisodeRow({ e, progress, onPlay }: { e: Episode; progress: Progress[st
 }
 
 /** A movie or show: art, the Play/Resume button, and for shows the seasons with watched episodes ticked. */
-export function Title({ session, mediaId }: { session: Session; mediaId: number }) {
+export function Title({ session, mediaId, actions }: { session: Session; mediaId: number; actions?: ActionState }) {
   const nav = useNav();
-  const media = useLoad<MediaDetail>(session, '/api/media/' + mediaId);
-  const prog = useLoad<Progress>(session, '/api/play/progress/' + mediaId);
+  const media = usePoll<MediaDetail>(session, '/api/media/' + mediaId, pollMs);
+  const prog = usePoll<Progress>(session, '/api/play/progress/' + mediaId, () => 0);
+  const own = useRef<ActionState | null>(null);
+  if (!own.current) own.current = actions || new ActionState();
+  const act = own.current;
+  /** Fetches the title and the watched marks again, keeping the page as it is until they arrive. */
+  const reloadTitle = () => {
+    media.reload();
+    prog.reload();
+  };
+  useActionState(act, reloadTitle);
+  const [info, setInfo] = useState<SessionInfo | null>(null);
+  useEffect(() => {
+    let live = true;
+    session.info().then((i) => live && setInfo(i));
+    return () => {
+      live = false;
+    };
+  }, [session]);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -78,6 +108,15 @@ export function Title({ session, mediaId }: { session: Session; mediaId: number 
     .join(' · ');
 
   const art = sized(m.backdrop || m.poster, 'w1280');
+  const isAdmin = !!info && info.role === 'admin';
+  const searchState = m.search || { running: false, step: null, message: null, finishedAt: null };
+  const searching = searchState.running || !!act.busy.search;
+  const recent = !!searchState.finishedAt && Date.now() - new Date(searchState.finishedAt).getTime() < NOTICE_MS;
+  const showNotice = !searchState.running && !!searchState.message && recent && dismissed !== searchState.finishedAt;
+  const run = (key: string, work: () => Promise<unknown>) => act.run(nav, session, key, work);
+  const patch = (key: string, body: object) => run(key, () => session.send('PATCH', '/api/media/' + m.id, body));
+  const manageErrors = ['monitor', 'audio', 'search', 'refresh', 'remove'].map((k) => act.errors[k]).filter(Boolean);
+  const where = m.type === 'movie' && m.file_path ? m.file_path : (m.root_folder || '') + '\\' + (m.folder_name || '');
   return (
     <div class="title-page" ref={page}>
       {art && <img class="ambient" src={sized(art, 'w300')!} alt="" />}
@@ -105,6 +144,74 @@ export function Title({ session, mediaId }: { session: Session; mediaId: number 
             )}
             {m.overview && <p class="title-overview">{m.overview}</p>}
           </div>
+        </div>
+        <div class="title-manage section">
+          <div class="manage-row">
+            <ToggleChip dataKey="monitor" on={!!m.monitored} onToggle={() => patch('monitor', { monitored: !m.monitored })}>
+              {m.type === 'movie' ? 'Keep looking for it' : 'Get new episodes'}
+            </ToggleChip>
+            {m.type === 'anime' && (
+              <Segmented
+                id="audio"
+                options={[['sub', 'Sub'], ['dub', 'Dub']]}
+                value={(m.anime_audio || '') as 'sub' | 'dub'}
+                onPick={(a) => {
+                  if (a !== m.anime_audio) patch('audio', { animeAudio: a });
+                }}
+              />
+            )}
+            {m.play && (
+              <button
+                data-focusable
+                data-key="search"
+                aria-disabled={searching ? 'true' : undefined}
+                class={'btn small' + (searching ? ' disabled' : '')}
+                onClick={() => {
+                  if (!searching) run('search', () => session.send('POST', '/api/media/' + m.id + '/search', {}));
+                }}
+              >
+                {searching ? 'Searching…' : m.type === 'movie' ? 'Search again' : 'Search missing'}
+              </button>
+            )}
+            {m.type === 'movie' && (
+              <button data-focusable data-key="releases" class="btn small" onClick={() => nav.push(releasesScreen(session, { mediaId: m.id, label: m.title }))}>
+                Choose a release
+              </button>
+            )}
+            <button
+              data-focusable
+              data-key="refresh"
+              aria-disabled={act.busy.refresh ? 'true' : undefined}
+              class={'btn small' + (act.busy.refresh ? ' disabled' : '')}
+              onClick={() => run('refresh', () => session.send('POST', '/api/media/' + m.id + '/refresh'))}
+            >
+              Refresh info
+            </button>
+            {isAdmin && (
+              <button data-focusable data-key="remove" class="btn small danger" onClick={() => {}}>
+                Remove
+              </button>
+            )}
+          </div>
+          {manageErrors.map((e, i) => (
+            <p key={i} class="manage-error">
+              {e}
+            </p>
+          ))}
+          {isAdmin && <p class="note title-path">{where}</p>}
+          {searchState.running && (
+            <p class="manage-note searching">
+              <strong>Searching for releases…</strong> {searchState.step || 'Asking your indexers.'} This can take a few minutes.
+            </p>
+          )}
+          {showNotice && (
+            <div class="manage-note">
+              <span>{searchState.message}</span>
+              <button data-focusable data-key="dismiss" class="btn small" onClick={() => setDismissed(searchState.finishedAt)}>
+                Dismiss
+              </button>
+            </div>
+          )}
         </div>
         {m.type !== 'movie' && seasons.length > 0 && (
           <div class="title-episodes section">

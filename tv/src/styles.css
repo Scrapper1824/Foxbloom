@@ -373,3 +373,15 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .dl-meta { white-space: nowrap; }
 .dl-chip { flex: none; padding: 2px 16px; color: var(--muted); background: var(--fill-hover); border-radius: var(--r-chip); }
 .list-row-sub.wrap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+
+/* Stage 2: managing a title from its page. */
+.title-manage { position: relative; z-index: 1; }
+.manage-row { display: flex; flex-wrap: wrap; align-items: center; }
+.manage-row > * { margin: 0 20px 12px 0; }
+.btn.small { font-size: 26px; padding: 10px 28px; }
+.manage-error { margin: 4px 0 8px; font-size: 26px; color: var(--danger); }
+.title-path { margin: 4px 0 0; word-break: break-all; }
+.manage-note { display: flex; align-items: center; margin: 12px 0 0; padding: 12px 24px; font-size: 26px; background: var(--fill-hover); border-radius: var(--r-ctl); }
+.manage-note > span, .manage-note > strong { flex: 1; }
+.manage-note .btn { flex: none; margin-left: 24px; }
+.manage-note.searching { display: block; }

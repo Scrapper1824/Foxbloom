@@ -15,7 +15,8 @@ export interface Polled<T> {
 }
 
 /**
- * Like useLoad, then fetches again `intervalMs(data)` ms after each answer while the screen is up. A refresh that fails keeps
+ * Like useLoad, then fetches again `intervalMs(data)` ms after each answer while the screen is up (0 or less: not again until
+ * `reload`). A refresh that fails keeps
  * the last data (and keeps polling); a first load that fails shows the error and stops until retry. `path === null` fetches nothing.
  */
 export function usePoll<T>(session: Session, path: string | null, intervalMs: (data: T | null) => number): Polled<T> {
@@ -41,7 +42,8 @@ export function usePoll<T>(session: Session, path: string | null, intervalMs: (d
     }
     const next = () => {
       if (!live) return;
-      timer = setTimeout(fetchOnce, interval.current(last.current));
+      const ms = interval.current(last.current);
+      if (ms > 0) timer = setTimeout(fetchOnce, ms);
     };
     const fetchOnce = () => {
       session.get<T>(path).then(

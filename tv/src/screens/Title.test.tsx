@@ -1,12 +1,13 @@
 import { act } from 'preact/test-utils';
 import { render } from 'preact';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app';
 import { saveState, type Profile } from '../profiles';
-import { routeFetch, settle } from '../testing';
+import { failWith, routeFetch, settle } from '../testing';
+import { focusElement } from '../focus';
 import { Session } from '../session';
 import type { FetchFn } from '../connection';
-import { Title } from './Title';
+import { Title, titleScreen } from './Title';
 
 const profile: Profile = { userId: 1, username: 'ann', token: 'tok1', pin: null, failedPins: 0, lockedUntil: 0 };
 const ep = (id: number, season: number, episode: number, has = true) => ({ id, season, episode, title: 'Ep ' + episode, air_date: null, overview: null, has_file: has, aired: true });
@@ -122,5 +123,194 @@ describe('Title', () => {
     await settle();
     expect(host.querySelector('.player')).not.toBeNull();
     expect(rf.calls).toContain('/api/play/episode/52/info');
+  });
+});
+
+describe('Title manage bar', () => {
+  let host: HTMLElement;
+  beforeEach(() => {
+    localStorage.clear();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+  });
+  afterEach(() => {
+    act(() => {
+      render(null, host);
+    });
+    host.remove();
+    vi.useRealTimers();
+  });
+  const idle = { running: false, step: null, message: null, finishedAt: null };
+  const movie = (over: object = {}) => ({
+    id: 7, type: 'movie', title: 'Dune', year: 2021, poster: null, backdrop: null, overview: 'Sand.', status: null, has_file: true,
+    episodeCount: 0, episodeFileCount: 0, season_names: {}, episodes: [], monitored: true, anime_audio: null, root_folder: 'D:\\Movies', folder_name: 'Dune (2021)',
+    file_path: 'D:\\Movies\\Dune (2021)\\Dune.mkv', search: idle, play: { kind: 'movie', id: 7, label: null, episodeTitle: null, resume: false, minutesLeft: null }, ...over,
+  });
+  const anime = (over: object = {}) => movie({ type: 'anime', title: 'Frieren', file_path: null, anime_audio: 'sub', episodes: [ep(71, 1, 1)], episodeCount: 1, episodeFileCount: 1, ...over });
+  const admin = { user: { role: 'admin', needsApproval: false } };
+  const plain = { user: { role: 'user', needsApproval: false } };
+
+  const mount = async (routes: Record<string, unknown>, status: unknown = admin) => {
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+    const net = routeFetch({ '/api/auth/status': status, '/api/play/progress/7': {}, ...routes });
+    const session = new Session(profile, net.fetchFn);
+    await act(async () => {
+      render(<App initial={titleScreen(session, 7)} />, host);
+    });
+    await settle();
+    return net;
+  };
+  const byKey = (k: string) => host.querySelector('[data-key="' + k + '"]') as HTMLElement;
+  const press = async (el: HTMLElement) => {
+    await act(async () => {
+      focusElement(el, host);
+      el.click();
+    });
+    await settle();
+  };
+  const writes = (net: { requests: { method: string; path: string; body: unknown }[] }) => net.requests.filter((r) => r.method !== 'GET').map((r) => r.method + ' ' + r.path + (r.body === undefined ? '' : ' ' + JSON.stringify(r.body)));
+  const titleCalls = (net: { requests: { method: string; path: string }[] }) => net.requests.filter((r) => r.method === 'GET' && r.path === '/api/media/7').length;
+
+  it('shows the on/off chip ("Keep looking for it" for a movie) and flips it with PATCH, then reloads', async () => {
+    let monitored = true;
+    const net = await mount({ '/api/media/7': () => Promise.resolve(movie({ monitored })), 'PATCH /api/media/7': () => ((monitored = !monitored), Promise.resolve({})) });
+    const chip = byKey('monitor');
+    expect(chip.textContent).toBe('Keep looking for it');
+    expect(chip.getAttribute('aria-checked')).toBe('true');
+    await press(chip);
+    expect(writes(net)).toEqual(['PATCH /api/media/7 {"monitored":false}']);
+    expect(titleCalls(net)).toBe(2);
+    expect(byKey('monitor').getAttribute('aria-checked')).toBe('false');
+    expect(byKey('monitor').classList.contains('focused')).toBe(true);
+  });
+
+  it('a show says "Get new episodes"', async () => {
+    await mount({ '/api/media/7': movie({ type: 'show', episodes: [ep(71, 1, 1)] }) });
+    expect(byKey('monitor').textContent).toBe('Get new episodes');
+  });
+
+  it('anime: Sub / Dub picks the audio with PATCH animeAudio', async () => {
+    const net = await mount({ '/api/media/7': anime(), 'PATCH /api/media/7': {} });
+    expect(byKey('audio:sub').classList.contains('on')).toBe(true);
+    await press(byKey('audio:dub'));
+    expect(writes(net)).toEqual(['PATCH /api/media/7 {"animeAudio":"dub"}']);
+    await press(byKey('audio:sub')); // already the current one: nothing to send
+    expect(writes(net).length).toBe(1);
+  });
+
+  it('only anime has Sub / Dub', async () => {
+    await mount({ '/api/media/7': movie() });
+    expect(byKey('audio:sub')).toBeNull();
+  });
+
+  it('"Search again" (movie) / "Search missing" (show) posts a search, only when something is downloaded', async () => {
+    const net = await mount({ '/api/media/7': movie(), 'POST /api/media/7/search': {} });
+    expect(byKey('search').textContent).toBe('Search again');
+    await press(byKey('search'));
+    expect(writes(net)).toEqual(['POST /api/media/7/search {}']);
+    expect(titleCalls(net)).toBe(2);
+  });
+  it('Search missing on a show; nothing to search again when nothing is downloaded', async () => {
+    await mount({ '/api/media/7': movie({ type: 'show', episodes: [ep(71, 1, 1)] }) });
+    expect(byKey('search').textContent).toBe('Search missing');
+    act(() => {
+      render(null, host);
+    });
+    await mount({ '/api/media/7': movie({ play: null }) });
+    expect(byKey('search')).toBeNull();
+  });
+
+  it('while a search runs: shows its step and asks again every 3 s until it stops', async () => {
+    vi.useFakeTimers();
+    let running = true;
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+    const net = routeFetch({
+      '/api/auth/status': admin,
+      '/api/play/progress/7': {},
+      '/api/media/7': () => Promise.resolve(movie({ search: running ? { running: true, step: 'Asking Prowlarr', message: null, finishedAt: null } : idle })),
+    });
+    const session = new Session(profile, net.fetchFn);
+    await act(async () => {
+      render(<App initial={titleScreen(session, 7)} />, host);
+    });
+    const tick = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    await tick(0);
+    expect(host.textContent).toContain('Searching for releases…');
+    expect(host.textContent).toContain('Asking Prowlarr');
+    expect(byKey('search').textContent).toBe('Searching…');
+    expect(titleCalls(net)).toBe(1);
+    await tick(2999);
+    expect(titleCalls(net)).toBe(1);
+    await tick(1);
+    expect(titleCalls(net)).toBe(2);
+    running = false;
+    await tick(3000);
+    expect(titleCalls(net)).toBe(3);
+    expect(host.textContent).not.toContain('Searching for releases…');
+    await tick(60000);
+    expect(titleCalls(net)).toBe(3); // it stopped
+  });
+
+  it("shows a finished search's message for 30 minutes, until dismissed", async () => {
+    const at = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+    await mount({ '/api/media/7': movie({ search: { running: false, step: null, message: 'Nothing found for Dune.', finishedAt: at(5) } }) });
+    expect(host.textContent).toContain('Nothing found for Dune.');
+    await press(byKey('dismiss'));
+    expect(host.textContent).not.toContain('Nothing found for Dune.');
+    act(() => {
+      render(null, host);
+    });
+    await mount({ '/api/media/7': movie({ search: { running: false, step: null, message: 'Old news.', finishedAt: at(31) } }) });
+    expect(host.textContent).not.toContain('Old news.');
+  });
+
+  it('a movie has "Choose a release", which opens the releases screen for it', async () => {
+    await mount({ '/api/media/7': movie() });
+    await press(byKey('releases'));
+    expect(host.textContent).toContain('Choose a release · Dune');
+    expect(host.querySelector('[data-key="releases"]')).toBeNull();
+  });
+  it('a show has no "Choose a release" (its seasons and episodes have their own)', async () => {
+    await mount({ '/api/media/7': movie({ type: 'show', episodes: [ep(71, 1, 1)] }) });
+    expect(byKey('releases')).toBeNull();
+  });
+
+  it('"Refresh info" posts refresh, then reloads', async () => {
+    const net = await mount({ '/api/media/7': movie(), 'POST /api/media/7/refresh': {} });
+    await press(byKey('refresh'));
+    expect(writes(net)).toEqual(['POST /api/media/7/refresh']);
+    expect(titleCalls(net)).toBe(2);
+  });
+
+  it('admin: Remove and the file path (a movie with a file), or the folder for a show', async () => {
+    await mount({ '/api/media/7': movie() });
+    expect(byKey('remove')).not.toBeNull();
+    expect(host.querySelector('.title-path')!.textContent).toBe('D:\\Movies\\Dune (2021)\\Dune.mkv');
+    act(() => {
+      render(null, host);
+    });
+    await mount({ '/api/media/7': movie({ type: 'show', file_path: null, root_folder: 'D:\\Shows', folder_name: 'Severance', episodes: [ep(71, 1, 1)] }) });
+    expect(host.querySelector('.title-path')!.textContent).toBe('D:\\Shows\\Severance');
+  });
+  it('a movie without a file shows its folder', async () => {
+    await mount({ '/api/media/7': movie({ file_path: null, play: null }) });
+    expect(host.querySelector('.title-path')!.textContent).toBe('D:\\Movies\\Dune (2021)');
+  });
+  it('non-admin: no Remove and no path', async () => {
+    await mount({ '/api/media/7': movie() }, plain);
+    expect(byKey('remove')).toBeNull();
+    expect(host.querySelector('.title-path')).toBeNull();
+    expect(byKey('monitor')).not.toBeNull();
+  });
+
+  it("a 403 on PATCH shows the server's message under the manage row, and the focus stays", async () => {
+    await mount({ '/api/media/7': movie(), 'PATCH /api/media/7': failWith(403, { error: 'Your requests need an admin approval' }) });
+    await press(byKey('monitor'));
+    expect(host.querySelector('.manage-error')!.textContent).toBe('Your requests need an admin approval');
+    expect(byKey('monitor').classList.contains('focused')).toBe(true);
+    expect(byKey('monitor').getAttribute('aria-checked')).toBe('true');
   });
 });

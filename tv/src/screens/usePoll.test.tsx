@@ -9,6 +9,8 @@ import { usePoll } from './usePoll';
 
 const profile: Profile = { userId: 1, username: 'ann', token: 'tok1', pin: null, failedPins: 0, lockedUntil: 0 };
 
+let every = 1000;
+
 describe('usePoll', () => {
   let host: HTMLElement;
   let latest: ReturnType<typeof usePoll<{ n: number }>>;
@@ -19,6 +21,7 @@ describe('usePoll', () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     seenIntervals = [];
+    every = 1000;
   });
   afterEach(() => {
     act(() => {
@@ -31,7 +34,7 @@ describe('usePoll', () => {
   function Probe({ session, path }: { session: Session; path: string | null }) {
     latest = usePoll<{ n: number }>(session, path, (d) => {
       seenIntervals.push(d);
-      return 1000;
+      return every;
     });
     return <p>{latest.data ? 'n=' + latest.data.n : latest.error ? latest.error : 'loading'}</p>;
   }
@@ -113,6 +116,20 @@ describe('usePoll', () => {
     await tick(0);
     expect(xCalls(net)).toBe(2);
     expect(host.textContent).toBe('n=2');
+  });
+
+  it('an interval of 0 stops the polling, and a reload fetches (and polls) again', async () => {
+    let n = 0;
+    every = 0;
+    const net = await mount({ '/api/x': () => Promise.resolve({ n: ++n }) });
+    await tick(60000);
+    expect(xCalls(net)).toBe(1);
+    every = 1000;
+    await act(async () => latest.reload());
+    await tick(0);
+    expect(xCalls(net)).toBe(2);
+    await tick(1000);
+    expect(xCalls(net)).toBe(3);
   });
 
   it('makes no request after unmount', async () => {

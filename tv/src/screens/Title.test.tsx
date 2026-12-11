@@ -5,7 +5,7 @@ import { App } from '../app';
 import { saveState, type Profile } from '../profiles';
 import { forgetAdminPin } from '../adminPin';
 import { setPin } from '../pin';
-import { useNav } from '../app';
+import { useNav, type Screen } from '../app';
 import { failWith, routeFetch, settle } from '../testing';
 import { focusElement } from '../focus';
 import { Session } from '../session';
@@ -391,7 +391,10 @@ describe('Title remove', () => {
     await press(byKey('remove'));
     expect(net.calls).toContain('/api/media/7/files');
     expect(host.querySelector('h2')!.textContent).toBe('Remove Dune?');
-    expect(host.querySelector('.choice-message')!.textContent).toBe('3 files, 1.46 GB on disk');
+    const msg = host.querySelector('.choice-message')!.textContent!;
+    expect(msg.split('\n')[0]).toBe('3 files, 1.46 GB on disk');
+    expect(msg).toContain('Deleting its files is permanent');
+    expect(msg).toContain('anything still downloading for it is cancelled');
     expect(labels()).toEqual(['Remove from Foxbloom', 'Remove and delete files', 'Keep it']);
     expect(host.querySelector('.choice-btn.danger')!.textContent).toBe('Remove and delete files');
     expect(host.querySelector('.choice-btn.focused')!.textContent).toBe('Keep it');
@@ -404,7 +407,7 @@ describe('Title remove', () => {
     await mount({ '/api/media/7/files': { count: 0, bytes: 0, folders: [] } });
     await press(byKey('remove'));
     expect(labels()).toEqual(['Remove from Foxbloom', 'Keep it']);
-    expect(host.querySelector('.choice-message')!.textContent).toBe('No files on disk');
+    expect(host.querySelector('.choice-message')!.textContent!.split('\n')[0]).toBe('No files on disk');
   });
 
   it('Remove from Foxbloom asks for the PIN, deletes without the files, and leaves the page for good', async () => {
@@ -655,6 +658,230 @@ describe('Title seasons and episodes', () => {
       await key(40);
       const f = host.querySelector('.focused') as HTMLElement;
       expect((f.closest('[data-ep]') as HTMLElement).getAttribute('data-ep')).toBe('56');
+    });
+  });
+});
+
+describe('Title fix round', () => {
+  const pinned: Profile = setPin({ ...profile }, '1234');
+  let host: HTMLElement;
+  beforeEach(() => {
+    localStorage.clear();
+    forgetAdminPin();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+  });
+  afterEach(() => {
+    act(() => {
+      render(null, host);
+    });
+    host.remove();
+  });
+  const idle = { running: false, step: null, message: null, finishedAt: null };
+  const E = (id: number, season: number, episode: number, over: object = {}) => ({
+    id, season, episode, title: 'Ep ' + episode, air_date: null, overview: null, has_file: true, aired: true, monitored: true, downloading: false, ...over,
+  });
+  const movie = (over: object = {}) => ({
+    id: 7, type: 'movie', title: 'Dune', year: 2021, poster: null, backdrop: null, overview: '', status: null, has_file: true, episodeCount: 0, episodeFileCount: 0,
+    season_names: {}, episodes: [], monitored: true, anime_audio: null, root_folder: 'D:\\Movies', folder_name: 'Dune (2021)', file_path: null, search: idle,
+    play: { kind: 'movie', id: 7, label: null, episodeTitle: null, resume: false, minutesLeft: null }, ...over,
+  });
+  const show = (over: object = {}) =>
+    movie({ type: 'show', title: 'Severance', episodes: [E(51, 1, 1), E(52, 2, 1), E(53, 3, 1), E(56, 3, 2, { has_file: false }), E(57, 3, 3, { has_file: false })], play: { kind: 'episode', id: 51, label: 'S01E01', episodeTitle: 'Ep 1', resume: false, minutesLeft: null }, ...over });
+  const MB = 1024 * 1024;
+
+  /** A stack of plain screens with the title on top (Back pops them one by one). */
+  function Base({ session, name, next }: { session: Session; name: string; next: () => Screen }) {
+    const nav = useNav();
+    return (
+      <button data-focusable data-key={'open-' + name} onClick={() => nav.push(next())}>
+        Screen {name}
+      </button>
+    );
+  }
+  const mount = async (routes: Record<string, unknown>, depth = 1, info: unknown = { user: { role: 'admin' } }) => {
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [pinned] });
+    const net = routeFetch({ '/api/auth/status': info, '/api/play/progress/7': {}, '/api/media/7/files': { count: 3, bytes: 1500 * MB, folders: [] }, ...routes });
+    const session = new Session(pinned, net.fetchFn);
+    const level = (i: number): Screen => (i >= depth ? titleScreen(session, 7) : { name: 'base' + i, render: () => <Base session={session} name={String(i)} next={() => level(i + 1)} /> });
+    await act(async () => {
+      render(<App initial={level(0)} />, host);
+    });
+    await settle();
+    for (let i = 0; i < depth; i++) await press(byKey('open-' + i));
+    return { net, session };
+  };
+  const byKey = (k: string) => host.querySelector('[data-key="' + k + '"]') as HTMLElement;
+  const press = async (el: HTMLElement) => {
+    await act(async () => {
+      focusElement(el, host);
+      el.click();
+    });
+    await settle();
+  };
+  const key = async (keyCode: number) => {
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode }));
+    });
+    await settle();
+  };
+  const digits = async (pin: string) => {
+    for (const d of pin.split('')) {
+      await act(async () => {
+        (Array.prototype.slice.call(host.querySelectorAll('.pin-key')) as HTMLElement[]).filter((b) => b.textContent === d)[0].click();
+      });
+    }
+    await settle();
+  };
+  const writes = (net: { requests: { method: string; path: string; body: unknown }[] }) => net.requests.filter((r) => r.method !== 'GET').map((r) => r.method + ' ' + r.path + ' ' + JSON.stringify(r.body));
+
+  it('Dismiss hands the focus to the manage row instead of losing it', async () => {
+    const at = new Date(Date.now() - 5 * 60000).toISOString();
+    await mount({ '/api/media/7': movie({ search: { running: false, step: null, message: 'Nothing found.', finishedAt: at } }) });
+    await press(byKey('dismiss'));
+    expect(host.textContent).not.toContain('Nothing found.');
+    const focused = host.querySelectorAll('.focused');
+    expect(focused.length).toBe(1);
+    expect(focused[0].closest('.title-manage')).not.toBeNull();
+  });
+
+  it('with nothing downloaded: "Find a download" (movie) / "Find episodes" (show) posts the same search', async () => {
+    const { net } = await mount({ '/api/media/7': movie({ play: null }), 'POST /api/media/7/search': {} });
+    expect(byKey('find').textContent).toBe('Find a download');
+    await press(byKey('find'));
+    expect(writes(net)).toEqual(['POST /api/media/7/search {}']);
+    act(() => {
+      render(null, host);
+    });
+    await mount({ '/api/media/7': show({ play: null }) });
+    expect(byKey('find').textContent).toBe('Find episodes');
+    act(() => {
+      render(null, host);
+    });
+    await mount({ '/api/media/7': movie() });
+    expect(byKey('find')).toBeNull();
+  });
+
+  it('a button stays busy until the page has its new data, so a second OK sends nothing', async () => {
+    let gets = 0;
+    let release: (v: unknown) => void = () => {};
+    const { net } = await mount({
+      '/api/media/7': () => (++gets === 2 ? new Promise((r) => (release = r)) : Promise.resolve(movie())),
+      'PATCH /api/media/7': {},
+    });
+    await press(byKey('monitor'));
+    expect(writes(net).length).toBe(1);
+    await press(byKey('monitor')); // the reload is still on its way
+    expect(writes(net).length).toBe(1);
+    await act(async () => release(movie({ monitored: false })));
+    await settle();
+    await press(byKey('monitor'));
+    expect(writes(net).length).toBe(2);
+  });
+
+  it("an earlier failed button's message goes once a later one works", async () => {
+    await mount({ '/api/media/7': movie(), 'PATCH /api/media/7': failWith(403, { error: 'Not allowed' }), 'POST /api/media/7/refresh': {} });
+    await press(byKey('monitor'));
+    expect(host.querySelector('.manage-error')!.textContent).toBe('Not allowed');
+    await press(byKey('refresh'));
+    expect(host.querySelector('.manage-error')).toBeNull();
+  });
+
+  it('a status check that fails leaves the page without admin controls (and no unhandled rejection)', async () => {
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [pinned] });
+    const net = routeFetch({ '/api/media/7': movie(), '/api/play/progress/7': {} });
+    const session = new Session(pinned, net.fetchFn);
+    session.info = () => Promise.reject(new Error('no answer'));
+    await act(async () => {
+      render(<App initial={titleScreen(session, 7)} />, host);
+    });
+    await settle();
+    expect(byKey('monitor')).not.toBeNull();
+    expect(byKey('remove')).toBeNull();
+  });
+
+  it('Back from Releases puts the focus on the Choose a release button again', async () => {
+    await mount({ '/api/media/7': movie(), '/api/media/7/releases': [] });
+    await press(byKey('releases'));
+    expect(host.querySelector('[data-screen="releases"]')).not.toBeNull();
+    await key(10009);
+    expect(host.querySelector('[data-screen="releases"]')).toBeNull();
+    expect(byKey('releases').classList.contains('focused')).toBe(true);
+    expect(host.querySelectorAll('.focused').length).toBe(1);
+  });
+
+  it('Back while the files are being counted: no dialog is pushed over the screen underneath', async () => {
+    let answer: (v: unknown) => void = () => {};
+    await mount({ '/api/media/7': movie(), '/api/media/7/files': () => new Promise((r) => (answer = r)) });
+    await press(byKey('remove'));
+    await key(10009); // back to screen 0
+    expect(byKey('open-0')).not.toBeNull();
+    await act(async () => answer({ count: 3, bytes: 1500 * MB, folders: [] }));
+    await settle();
+    expect(host.querySelector('.choice-btn')).toBeNull();
+    expect(byKey('open-0')).not.toBeNull();
+  });
+
+  it('Back while the DELETE is on its way: the reply does not pop the screen Back returned to', async () => {
+    let answer: (v: unknown) => void = () => {};
+    await mount({ '/api/media/7': movie(), 'DELETE /api/media/7?deleteFiles=false': () => new Promise((r) => (answer = r)) }, 3);
+    await press(byKey('remove'));
+    await press(host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    await digits('1234');
+    await key(10009); // from the title to screen 2
+    expect(byKey('open-2')).not.toBeNull();
+    await act(async () => answer({}));
+    await settle();
+    expect(byKey('open-2')).not.toBeNull(); // not popped on to screen 1
+    expect(byKey('open-1')).toBeNull();
+  });
+
+  describe('seasons', () => {
+    it('the chosen season is still open after Find pack and Back, with the focus on that Find pack button', async () => {
+      await mount({ '/api/media/7': show(), '/api/media/7/releases?season=3': [] });
+      await press(byKey('season:3'));
+      expect(byKey('season:3').classList.contains('on')).toBe(true);
+      await press(byKey('season:3:pack'));
+      expect(host.querySelector('[data-screen="releases"]')).not.toBeNull();
+      await key(10009);
+      expect(byKey('season:3').classList.contains('on')).toBe(true);
+      expect(host.querySelector('[data-ep="56"]')).not.toBeNull();
+      expect(byKey('season:3:pack').classList.contains('focused')).toBe(true);
+    });
+
+    it('episode Search waits while any search is running', async () => {
+      await mount({ '/api/media/7': show({ search: { running: true, step: 'Asking', message: null, finishedAt: null } }) });
+      await press(byKey('season:3'));
+      expect(byKey('ep:56:search').getAttribute('aria-disabled')).toBe('true');
+    });
+  });
+
+  describe('sideways moves stay in the row', () => {
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    beforeEach(() => {
+      const col: Record<string, [number, number]> = { body: [0, 800], watched: [820, 1000], wanted: [1020, 1200], search: [1220, 1400], releases: [1420, 1600] };
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        const row = this.closest('[data-ep]') as HTMLElement | null;
+        if (!row) return real.call(this);
+        const top = 300 + Array.prototype.indexOf.call(row.parentElement!.parentElement!.children, row.parentElement) * 100;
+        const k = this.getAttribute('data-key') || '';
+        const [l, r] = col[k.indexOf(':', 3) >= 0 ? k.slice(k.lastIndexOf(':') + 1) : 'body'] || [0, 0];
+        return { top, bottom: top + 80, left: l, right: r, width: r - l, height: 80 } as DOMRect;
+      };
+    });
+    afterEach(() => {
+      HTMLElement.prototype.getBoundingClientRect = real;
+    });
+
+    it('Left from the first chip of an episode that is not downloaded does nothing, and Right from its last button too', async () => {
+      await mount({ '/api/media/7': show() });
+      await press(byKey('season:3'));
+      await act(async () => focusElement(byKey('ep:56:watched'), host));
+      await key(37);
+      expect(byKey('ep:56:watched').classList.contains('focused')).toBe(true);
+      await act(async () => focusElement(byKey('ep:56:releases'), host));
+      await key(39);
+      expect(byKey('ep:56:releases').classList.contains('focused')).toBe(true);
     });
   });
 });

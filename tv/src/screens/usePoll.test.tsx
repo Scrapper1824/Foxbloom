@@ -111,11 +111,15 @@ describe('usePoll', () => {
   it('reload fetches at once without blanking the data', async () => {
     let n = 0;
     const net = await mount({ '/api/x': () => Promise.resolve({ n: ++n }) });
-    await act(async () => latest.reload());
+    let done = false;
+    await act(async () => {
+      latest.reload().then(() => (done = true));
+    });
     expect(host.textContent).toBe('n=1');
     await tick(0);
     expect(xCalls(net)).toBe(2);
     expect(host.textContent).toBe('n=2');
+    expect(done).toBe(true); // the promise ends with the fetch
   });
 
   it('an interval of 0 stops the polling, and a reload fetches (and polls) again', async () => {
@@ -125,11 +129,29 @@ describe('usePoll', () => {
     await tick(60000);
     expect(xCalls(net)).toBe(1);
     every = 1000;
-    await act(async () => latest.reload());
+    await act(async () => {
+      latest.reload();
+    });
     await tick(0);
     expect(xCalls(net)).toBe(2);
     await tick(1000);
     expect(xCalls(net)).toBe(3);
+  });
+
+  it('lets go of a reload that is still waiting when the screen goes', async () => {
+    let n = 0;
+    await mount({ '/api/x': () => (++n === 1 ? Promise.resolve({ n }) : new Promise(() => {})) });
+    let done = false;
+    await act(async () => {
+      latest.reload().then(() => (done = true));
+    });
+    await tick(0);
+    expect(done).toBe(false);
+    act(() => {
+      render(null, host);
+    });
+    await tick(0);
+    expect(done).toBe(true);
   });
 
   it('makes no request after unmount', async () => {

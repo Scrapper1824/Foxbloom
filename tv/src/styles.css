@@ -181,7 +181,6 @@ p { color: var(--muted); font-size: 28px; }
 .ep-num { flex: none; width: 56px; color: var(--muted); }
 .ep-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ep-status { color: var(--muted); font-size: 24px; }
-.episode.watched .ep-status { color: var(--ok); }
 
 /* 8px of room each side for the focus ring (the page clips anything outside it); the negative margin keeps it lined up. */
 .search-body { display: flex; padding: 0 8px 54px; margin: 0 -8px; }
@@ -382,6 +381,7 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 
 /* Stage 2: managing a title from its page. */
 .title-manage { position: relative; z-index: 1; }
+.btn-find { margin: 8px 0 0; }
 .manage-row { display: flex; flex-wrap: wrap; align-items: center; }
 .manage-row > * { margin: 0 20px 12px 0; }
 .btn.small { font-size: 26px; padding: 10px 28px; }

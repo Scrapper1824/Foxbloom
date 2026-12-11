@@ -19,9 +19,11 @@ export interface Nav {
   replace(screen: Screen): void;
   /** Throws away the whole stack and starts again with these screens. */
   reset(screens: Screen[]): void;
+  /** Whether this screen is the one on top of the stack right now (a reply that arrives late checks it before pushing or popping). */
+  isTop(screen: Screen): boolean;
 }
 
-const NavContext = createContext<Nav>({ push: () => {}, pop: () => {}, replace: () => {}, reset: () => {} });
+const NavContext = createContext<Nav>({ push: () => {}, pop: () => {}, replace: () => {}, reset: () => {}, isTop: () => true });
 /** Lets a screen open, close or swap screens. */
 export const useNav = () => useContext(NavContext);
 
@@ -67,6 +69,7 @@ export function App({ initial }: { initial: Screen }) {
         setPendingFocus(null);
         setStack(screens);
       },
+      isTop: (screen) => state.current.stack[state.current.stack.length - 1] === screen,
     }),
     [],
   );

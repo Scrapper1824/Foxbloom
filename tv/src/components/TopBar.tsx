@@ -27,7 +27,7 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
   const [info, setInfo] = useState<SessionInfo | null>(null);
   useEffect(() => {
     let live = true;
-    session.info().then((i) => live && setInfo(i));
+    session.info().then((i) => live && setInfo(i), () => {}); // no answer: no extras
     return () => {
       live = false;
     };

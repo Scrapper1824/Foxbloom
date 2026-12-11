@@ -27,7 +27,7 @@ function Downloads({ session, actions }: { session: Session; actions: ActionStat
   const [info, setInfo] = useState<SessionInfo | null>(null);
   useEffect(() => {
     let live = true;
-    session.info().then((i) => live && setInfo(i));
+    session.info().then((i) => live && setInfo(i), () => {}); // no answer: no extras
     return () => {
       live = false;
     };

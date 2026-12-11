@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useNav, type Nav, type Screen } from '../app';
+import { focusElement } from '../focus';
 import { SEARCH_MS, type Session, type SessionInfo } from '../session';
 import { formatSize } from '../time';
 import { sized, type Episode, type MediaDetail, type PlayItem, type Progress } from '../types';
@@ -25,7 +26,9 @@ export function openPlayer(nav: Nav, session: Session, item: PlayItem): void {
 export function titleScreen(session: Session, mediaId: number): Screen {
   // Made once per opening: what the buttons are doing outlives the PIN screen and dialogs that cover the page.
   const actions = new ActionState();
-  return { name: 'title', render: () => <Title session={session} mediaId={mediaId} actions={actions} /> };
+  const screen: Screen = { name: 'title', render: () => <Title session={session} mediaId={mediaId} actions={actions} /> };
+  actions.screen = screen;
+  return screen;
 }
 
 /** While a search for releases runs the page asks again every 3 s; otherwise it only changes when the person does something. */
@@ -63,6 +66,8 @@ interface EpisodeActions {
   /** The server's messages for this episode's buttons. */
   errors: string[];
   busy: (action: string) => boolean;
+  /** Some search is running or being asked for (any of the page's search buttons waits then, as on the website). */
+  searching: boolean;
 }
 
 /** One episode: its body plays it (when downloaded); its buttons mark it watched or wanted, search for it, or choose a release. */
@@ -80,10 +85,10 @@ function EpisodeRow({ e, progress, a }: { e: Episode; progress: Progress[string]
       <span class={'badge ' + st.tone}>{st.text}</span>
     </>
   );
-  const searchOff = !e.aired || a.busy('search');
+  const searchOff = !e.aired || a.searching || a.busy('search');
   return (
     <div class="ep-wrap">
-      <div class={cls} data-ep={e.id}>
+      <div class={cls} data-ep={e.id} data-hrow>
         {/* Episodes that are not downloaded cannot be played, so the remote skips their body but not their buttons. */}
         {e.has_file ? (
           <button data-focusable data-key={key} class="ep-body" onClick={a.onPlay}>
@@ -125,21 +130,21 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   const media = usePoll<MediaDetail>(session, '/api/media/' + mediaId, (m) => pollMs(m, anySearchBusy(act)));
   const prog = usePoll<Progress>(session, '/api/play/progress/' + mediaId, () => 0);
   /** Fetches the title and the watched marks again, keeping the page as it is until they arrive. */
-  const reloadTitle = () => {
-    media.reload();
-    prog.reload();
-  };
+  const reloadTitle = () => Promise.all([media.reload(), prog.reload()]).then(() => {});
   useActionState(act, reloadTitle);
   const [info, setInfo] = useState<SessionInfo | null>(null);
   useEffect(() => {
     let live = true;
-    session.info().then((i) => live && setInfo(i));
+    session.info().then(
+      (i) => live && setInfo(i),
+      () => {}, // no answer: not an admin
+    );
     return () => {
       live = false;
     };
   }, [session]);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [, redraw] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const m = media.data;
@@ -170,7 +175,8 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   const progress = prog.data || {};
   const seasons = Array.from(new Set(m.episodes.map((e) => e.season))).sort((a, b) => (a === SPECIALS ? 1 : b === SPECIALS ? -1 : a - b));
   const playing = m.play && m.play.kind === 'episode' ? m.episodes.filter((e) => e.id === m.play!.id)[0] : null;
-  const open = picked !== null ? picked : playing ? playing.season : seasons[0];
+  // The chosen season lives with the screen, so it is still the one open when the page comes back from Releases or a dialog.
+  const open = act.season !== null && seasons.indexOf(act.season) >= 0 ? act.season : playing ? playing.season : seasons[0];
   const episodes = m.episodes.filter((e) => e.season === open).sort((a, b) => a.episode - b.episode);
   // A season counts as watched when every episode that is out is.
   const countable = episodes.filter((e) => e.aired || e.has_file);
@@ -188,8 +194,15 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   const searching = searchState.running || anySearchBusy(act);
   const recent = !!searchState.finishedAt && Date.now() - new Date(searchState.finishedAt).getTime() < NOTICE_MS;
   const showNotice = !searchState.running && !!searchState.message && recent && dismissed !== searchState.finishedAt;
+  const MANAGE_KEYS = ['monitor', 'audio', 'search', 'refresh', 'remove'];
   const run = (key: string, work: () => Promise<unknown>, reload: boolean = true) => {
-    act.run(nav, session, key, work, reload);
+    // A message left by an earlier failed button of the manage row goes once a later one has worked.
+    const worked = () =>
+      work().then((v) => {
+        if (MANAGE_KEYS.indexOf(key) >= 0) MANAGE_KEYS.forEach((k) => delete act.errors[k]);
+        return v;
+      });
+    act.run(nav, session, key, worked, reload);
     // A search holds its request open until it is done: ask for the step now, and keep asking while it runs.
     if (/(^|:)search$/.test(key)) media.reload();
   };
@@ -202,13 +215,17 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   /** Remove: look at what is on disk, ask what to do, then (behind the PIN) remove it and leave this page. */
   const askRemove = () => {
     const ask = (f: { count: number; bytes: number }) => {
+      // Back was pressed while the files were being counted: this page is not the one to answer on.
+      if (act.screen && !nav.isTop(act.screen)) return;
       const choices: { label: string; danger?: boolean; onPick: () => void }[] = [{ label: 'Remove from Foxbloom', onPick: () => doRemove(false) }];
       if (f.count > 0) choices.push({ label: 'Remove and delete files', danger: true, onPick: () => doRemove(true) });
       choices.push({ label: 'Keep it', onPick: () => {} });
       nav.push(
         choiceScreen({
           title: 'Remove ' + m.title + '?',
-          message: f.count > 0 ? f.count + (f.count === 1 ? ' file, ' : ' files, ') + formatSize(f.bytes) + ' on disk' : 'No files on disk',
+          message:
+            (f.count > 0 ? f.count + (f.count === 1 ? ' file, ' : ' files, ') + formatSize(f.bytes) + ' on disk' : 'No files on disk') +
+            '\nIt disappears from Foxbloom: no more searching or downloading for it, and its watch progress is forgotten. Deleting its files is permanent (not to the Recycle Bin), and anything still downloading for it is cancelled.',
           choices,
           focus: choices.length - 1,
         }),
@@ -224,7 +241,9 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
         'remove',
         () =>
           session.send<{ errors?: string[] }>('DELETE', '/api/media/' + m.id + '?deleteFiles=' + deleteFiles).then((r) => {
-            // The title is gone: this page goes with it, so Back never returns to it.
+            // The title is gone: this page goes with it, so Back never returns to it. If Back already took the person off this
+            // page, whatever is on top now is not ours to pop.
+            if (act.screen && !nav.isTop(act.screen)) return;
             nav.pop();
             if (r && r.errors && r.errors.length) {
               setTimeout(() => nav.push(choiceScreen({ title: "Removed, but some files couldn't be deleted", message: r.errors!.join('\n'), choices: [{ label: 'OK', onPick: () => {} }] })), 0);
@@ -258,7 +277,18 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
                 {m.play.resume && m.play.minutesLeft ? ' · ' + m.play.minutesLeft + ' min left' : ''}
               </button>
             ) : (
-              <p class="title-meta">Nothing downloaded yet.</p>
+              <>
+                <p class="title-meta">Nothing downloaded yet.</p>
+                <button
+                  data-focusable
+                  data-key="find"
+                  aria-disabled={searching ? 'true' : undefined}
+                  class={'btn btn-find' + (searching ? ' disabled' : '')}
+                  onClick={() => !searching && postSearch('search', {})}
+                >
+                  {searching ? 'Searching…' : m.type === 'movie' ? 'Find a download' : 'Find episodes'}
+                </button>
+              </>
             )}
             {m.overview && <p class="title-overview">{m.overview}</p>}
           </div>
@@ -325,7 +355,12 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
           {showNotice && (
             <div class="manage-note">
               <span>{searchState.message}</span>
-              <button data-focusable data-key="dismiss" class="btn small" onClick={() => setDismissed(searchState.finishedAt)}>
+              <button data-focusable data-key="dismiss" class="btn small" onClick={() => {
+                  // The button goes with the notice: hand the focus on first, or it falls back to the menu bar.
+                  const next = root.current && (root.current.querySelector<HTMLElement>('[data-key="search"]') || root.current.querySelector<HTMLElement>('[data-key="monitor"]'));
+                  if (next) focusElement(next, (root.current!.closest('.screen-root') as HTMLElement | null) || root.current!);
+                  setDismissed(searchState.finishedAt);
+                }}>
                 Dismiss
               </button>
             </div>
@@ -333,7 +368,10 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
         </div>
         {m.type !== 'movie' && seasons.length > 0 && (
           <div class="title-episodes section">
-            {seasons.length > 1 && <Segmented id="season" options={seasons.map((s) => [String(s), seasonName(s)] as [string, string])} value={String(open)} onPick={(v) => setPicked(Number(v))} />}
+            {seasons.length > 1 && <Segmented id="season" options={seasons.map((s) => [String(s), seasonName(s)] as [string, string])} value={String(open)} onPick={(v) => {
+              act.season = Number(v);
+              redraw((n) => n + 1);
+            }} />}
             <div class="manage-row season-actions">
               {countable.length > 0 && (
                 <ToggleChip dataKey={'season:' + open + ':watched'} on={seasonWatched} onToggle={() => putWatched('season:' + open + ':watched', countable.map((e) => e.id), !seasonWatched)}>
@@ -379,6 +417,7 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
                     onReleases: () => nav.push(releasesScreen(session, { mediaId: m.id, episodeId: e.id, label: m.title + ' S' + e.season + 'E' + e.episode })),
                     errors: errorsFor('ep:' + e.id + ':'),
                     busy: (action) => !!act.busy['ep:' + e.id + ':' + action],
+                    searching: searching,
                   }}
                 />
               ))}

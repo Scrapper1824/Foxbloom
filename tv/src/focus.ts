@@ -133,6 +133,8 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
   // to its right would otherwise beat the next tile.
   const area = areaOf(current);
   const sideways = dir === 'left' || dir === 'right';
+  // A row marked data-hrow keeps Left and Right to itself (an episode's buttons never hand the focus to another episode).
+  const hrow = sideways && current.closest ? (current.closest('[data-hrow]') as HTMLElement | null) : null;
   const c = current.getBoundingClientRect();
   const cx = (c.left + c.right) / 2;
   const cy = (c.top + c.bottom) / 2;
@@ -150,6 +152,7 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
     for (const el of items) {
     if (el === current) continue;
     if (stayIn && !stayIn.contains(el)) continue;
+    if (hrow && !hrow.contains(el)) continue;
     if (round === 1) {
       const p = paneOf(el, area!);
       if (!p || p === myPane || !myPaneBox) continue;

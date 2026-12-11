@@ -10,8 +10,8 @@ export interface Polled<T> {
   data: T | null;
   error: string | null;
   retry: () => void;
-  /** Fetches again now, keeping what is shown until the answer arrives. */
-  reload: () => void;
+  /** Fetches again now, keeping what is shown until the answer arrives. The promise is done once that fetch has ended (answered or failed). */
+  reload: () => Promise<void>;
 }
 
 /**
@@ -28,6 +28,15 @@ export function usePoll<T>(session: Session, path: string | null, intervalMs: (d
   interval.current = intervalMs;
   const last = useRef<T | null>(null);
   const loadedKey = useRef('');
+  const waiting = useRef<Array<() => void>>([]);
+  const release = () => {
+    const w = waiting.current;
+    waiting.current = [];
+    w.forEach((f) => f());
+  };
+
+  // Whoever waits for a reload is let go when the screen goes (it will never be answered).
+  useEffect(() => release, []);
 
   useEffect(() => {
     if (!path) return;
@@ -52,6 +61,7 @@ export function usePoll<T>(session: Session, path: string | null, intervalMs: (d
           last.current = d;
           setState({ data: d, error: null });
           next();
+          release();
         },
         (e) => {
           if (!live) return;
@@ -60,6 +70,7 @@ export function usePoll<T>(session: Session, path: string | null, intervalMs: (d
             nav.reset([profilesScreen(session.fetchFn)]);
           } else if (last.current !== null) next();
           else setState({ data: null, error: loadErrorText(e) });
+          release();
         },
       );
     };
@@ -70,5 +81,5 @@ export function usePoll<T>(session: Session, path: string | null, intervalMs: (d
     };
   }, [path, tries, reloads]);
 
-  return { data: state.data, error: state.error, retry: () => setTries(tries + 1), reload: () => setReloads(reloads + 1) };
+  return { data: state.data, error: state.error, retry: () => setTries(tries + 1), reload: () => new Promise<void>((resolve) => { waiting.current.push(resolve); setReloads(reloads + 1); }) };
 }

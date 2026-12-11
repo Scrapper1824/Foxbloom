@@ -14,10 +14,15 @@ import { cueAt, parseSrt, type Cue } from '../player/srt';
 import { pickSubtitle, textSubtitles, trackName } from '../player/tracks';
 import type { TvPlayer } from '../player/types';
 import { usePlayback, type Playback } from '../player/usePlayback';
+import type { PartyBinding } from '../party/binding';
+import { waitingLabel, type ClientCommand } from '../party/protocol';
+import { READY_AHEAD_STEPS, readyAhead, recordStall } from '../party/readiness';
+import { correction, expectedPosition } from '../party/sync';
+import { partyScreen } from '../party/Party';
 import { profilesScreen } from './Profiles';
 import { LoadError, useLoad } from './useLoad';
 
-const defaultPlayer = (): TvPlayer => {
+export const defaultPlayer = (): TvPlayer => {
   const bridge = androidBridge();
   return bridge ? androidPlayer(bridge) : hasAvPlay() ? avPlayer() : html5Player();
 };
@@ -40,6 +45,12 @@ const EXTRAS_TRIES = 120;
 /** A jump you made yourself this recently means you want to watch that part: auto-skip leaves it alone. */
 const OWN_SEEK_MS = 2500;
 const NOTE_MS = 5000;
+/** A paused party video this far (s) from the party's position is moved to it (a TV jump is slow, so not for small gaps). */
+const PARTY_PAUSED_TOLERANCE = 2;
+/** After our own jump, drift is not judged again for this long (ms). */
+const PARTY_SETTLE_MS = 3000;
+/** How often the party's position and the video are compared (ms). */
+const PARTY_TICK_MS = 500;
 const QUALITY_LABEL: Record<Quality, string> = { auto: 'Auto', original: 'Original', '1080': '1080p', '720': '720p', '480': '480p' };
 
 const two = (n: number) => (n < 10 ? '0' : '') + n;
@@ -120,7 +131,17 @@ function Preview({ tp, t, duration, sheetUrl }: { tp: Trickplay; t: number; dura
   );
 }
 
-function TracksMenu({ info, pb, subtitle, onAudio, onSubtitle, onQuality, autoSkip, onAutoSkip }: { info: PlayInfo; pb: Playback; subtitle: number | null; onAudio: (o: number) => void; onSubtitle: (o: number | null) => void; onQuality: (q: Quality) => void; autoSkip: boolean; onAutoSkip: () => void }) {
+interface PartyActions {
+  /** In a party: Invite / Leave / End (host). Otherwise Watch together. */
+  party: PartyBinding | undefined;
+  onInvite: () => void;
+  onLeave: () => void;
+  onEnd: () => void;
+  onStart: () => void;
+  starting: boolean;
+}
+
+function TracksMenu({ info, pb, subtitle, onAudio, onSubtitle, onQuality, autoSkip, onAutoSkip, pa }: { info: PlayInfo; pb: Playback; subtitle: number | null; onAudio: (o: number) => void; onSubtitle: (o: number | null) => void; onQuality: (q: Quality) => void; autoSkip: boolean; onAutoSkip: () => void; pa: PartyActions }) {
   const subs = textSubtitles(info);
   return (
     <div class="player-menu">
@@ -154,22 +175,56 @@ function TracksMenu({ info, pb, subtitle, onAudio, onSubtitle, onQuality, autoSk
             {QUALITY_LABEL[q]}
           </button>
         ))}
-        <h2 class="menu-gap">Skipping</h2>
-        <button data-focusable data-key="autoskip" class={'menu-option' + (autoSkip ? ' on' : '')} onClick={onAutoSkip}>
-          <span class="chip-box" />
-          {'Auto-skip intros & credits: ' + (autoSkip ? 'On' : 'Off')}
-        </button>
+        {!pa.party && (
+          <>
+            <h2 class="menu-gap">Skipping</h2>
+            <button data-focusable data-key="autoskip" class={'menu-option' + (autoSkip ? ' on' : '')} onClick={onAutoSkip}>
+              <span class="chip-box" />
+              {'Auto-skip intros & credits: ' + (autoSkip ? 'On' : 'Off')}
+            </button>
+          </>
+        )}
+        <h2 class="menu-gap">Watch party</h2>
+        {pa.party ? (
+          <>
+            <button data-focusable data-key="party:invite" class="menu-option" onClick={pa.onInvite}>
+              Invite
+            </button>
+            <button data-focusable data-key="party:leave" class="menu-option" onClick={pa.onLeave}>
+              Leave party
+            </button>
+            {pa.party.isHost && (
+              <button data-focusable data-key="party:end" class="menu-option" onClick={pa.onEnd}>
+                End party
+              </button>
+            )}
+          </>
+        ) : (
+          <button data-focusable data-key="party:start" class="menu-option" onClick={pa.onStart}>
+            {pa.starting ? 'Starting…' : 'Watch together'}
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-function Playing({ session, item, info, makePlayer }: { session: Session; item: PlayItem; info: PlayInfo; makePlayer: () => TvPlayer }) {
+/** The player for one title, in a watch party when `party` is given (the party then decides play, pause and position). */
+export function Playing({ session, item, info, makePlayer, party }: { session: Session; item: PlayItem; info: PlayInfo; makePlayer: () => TvPlayer; party?: PartyBinding }) {
   const nav = useNav();
-  const pb = usePlayback(session, info, makePlayer, () => {
-    markSignedOut(session.profile.userId);
-    nav.reset([profilesScreen(session.fetchFn)]);
-  });
+  // A party starts where the party is, paused: its state says when to play.
+  const first = useRef<{ at: number; play: boolean } | undefined>(undefined);
+  if (party && !first.current) first.current = { at: Math.min(Math.max(0, expectedPosition(party.state, party.clock.now())), Math.max(0, info.duration - 0.5)), play: false };
+  const pb = usePlayback(
+    session,
+    info,
+    makePlayer,
+    () => {
+      markSignedOut(session.profile.userId);
+      nav.reset([profilesScreen(session.fetchFn)]);
+    },
+    first.current,
+  );
   const [subtitle, setSubtitle] = useState<number | null>(() => pickSubtitle(info, pb.audio));
   const cues = useSubtitles(session, info, subtitle, pb.streamToken);
   const [controls, setControls] = useState(true);
@@ -207,6 +262,188 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
   }, []);
 
   const duration = pb.duration;
+
+  // ---- Watch party ----
+  // The party (server) owns play, pause and position. The controls send commands; what the party pushes is applied here with
+  // the player's own play, pause and jump (the TV can't change speed, so a TV that drifts jumps).
+  const partyRef = useRef(party);
+  partyRef.current = party;
+  const pbRef = useRef(pb);
+  pbRef.current = pb;
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const pr = useRef({
+    lastSeek: 0,
+    playTimer: 0,
+    /** This stream has not told the party it can play yet (after each start, and after reporting a stall). */
+    needReady: true,
+    /** We told the party we're buffering and haven't said we're ready since. */
+    bufferingSent: false,
+    stallSince: 0,
+    readySince: 0,
+    stalls: [] as number[],
+    playOnReady: !!(party && party.playOnReady),
+    sentSeek: false,
+  }).current;
+
+  const send = (cmd: ClientCommand): boolean => {
+    const p = partyRef.current;
+    if (!p) return false;
+    const ok = p.send(cmd);
+    if (!ok) setNote('Not connected to the watch party');
+    return ok;
+  };
+  /** Play, pause and jump: the party's commands in a party, the player's own otherwise. */
+  const act = {
+    play: () => (partyRef.current ? void send({ t: 'play' }) : pb.play()),
+    pause: () => (partyRef.current ? void send({ t: 'pause' }) : pb.pause()),
+    toggle: () => {
+      const p = partyRef.current;
+      if (p) send({ t: p.state.playing ? 'pause' : 'play' });
+      else pb.toggle();
+    },
+    seek: (to: number) => {
+      if (partyRef.current) {
+        pr.sentSeek = true;
+        send({ t: 'seek', p: to });
+      } else pb.seek(to);
+    },
+  };
+
+  /** Makes the video match the party's state: play or pause, and the position when it's off by more than a jump is worth. */
+  const applyParty = () => {
+    const p = partyRef.current;
+    const b = pbRef.current;
+    if (!p || b.phase !== 'playing') return;
+    if (p.title.kind !== info.kind || p.title.id !== info.id) return; // the next title: the party screen swaps the player
+    window.clearTimeout(pr.playTimer);
+    const s = p.state;
+    const now = p.clock.now();
+    const end = Math.max(0, duration - 0.5);
+    const jump = (to: number) => {
+      pr.lastSeek = Date.now();
+      b.seek(to);
+    };
+    if (!s.playing) {
+      if (Math.abs(b.time - Math.min(s.position, end)) > PARTY_PAUSED_TOLERANCE) jump(Math.min(s.position, end));
+      if (b.playing) b.pause();
+      return;
+    }
+    const target = expectedPosition(s, now);
+    if (target >= end) return; // the party is past the end: this video finishes (or stays finished)
+    const delay = s.at - now;
+    const aim = delay > 0 ? s.position : target;
+    // Just after a jump of ours the position is not judged again (the tick keeps a playing video in step).
+    if (Math.abs(b.time - aim) > 1 && (!b.playing || Date.now() - pr.lastSeek > PARTY_SETTLE_MS)) jump(aim);
+    if (delay > 0) {
+      // Everyone starts on the same server instant.
+      if (b.playing) b.pause();
+      pr.playTimer = window.setTimeout(() => {
+        if (partyRef.current && partyRef.current.state === s && !pbRef.current.playing) pbRef.current.play();
+      }, delay);
+    } else if (!b.playing) b.play();
+  };
+
+  /** Tells the party this stream is out of data (a stall) or can play (ready). */
+  const checkReady = (p: PartyBinding, b: Playback) => {
+    const at = Date.now();
+    if (b.buffering) {
+      pr.readySince = 0;
+      // Out of data while playing for over 300 ms, and over a second after our own jump: hold the party.
+      if (!pr.needReady && !pr.bufferingSent && p.state.playing && b.playing) {
+        if (!pr.stallSince) pr.stallSince = at;
+        if (at - pr.stallSince > 300 && at - pr.lastSeek > 1000 && p.send({ t: 'buffering', on: true })) {
+          pr.bufferingSent = true;
+          pr.needReady = true;
+          pr.stalls = recordStall(pr.stalls, at);
+        }
+      }
+      return;
+    }
+    pr.stallSince = 0;
+    if (!pr.needReady) return;
+    if (!pr.readySince) pr.readySince = at;
+    // A TV can't see how much is buffered: after repeated stalls it waits as long as the website's bigger cushion would take.
+    if (at - pr.readySince < (readyAhead(pr.stalls, at) - READY_AHEAD_STEPS[0]) * 1000) return;
+    if (!p.send({ t: 'buffering', on: false })) return; // not connected: tried again on the next turn
+    pr.needReady = false;
+    pr.bufferingSent = false;
+    // Started a party while the video was playing: play once this stream is first ready.
+    if (pr.playOnReady) {
+      pr.playOnReady = false;
+      if (!p.state.playing) p.send({ t: 'play' });
+    }
+  };
+  const partyTick = () => {
+    const p = partyRef.current;
+    const b = pbRef.current;
+    if (!p || b.phase !== 'playing') return;
+    checkReady(p, b);
+    const s = p.state;
+    const settled = Date.now() - pr.lastSeek > PARTY_SETTLE_MS;
+    if (!s.playing) {
+      if (b.playing || (settled && Math.abs(b.time - s.position) > PARTY_PAUSED_TOLERANCE)) applyParty();
+      return;
+    }
+    const now = p.clock.now();
+    if (now < s.at) return; // a scheduled start hasn't come yet
+    const expected = expectedPosition(s, now);
+    if (expected >= duration - 0.5) return;
+    if (!b.playing) {
+      if (settled || !pr.lastSeek) applyParty();
+      return;
+    }
+    // Not while loading or just after a jump of ours: another jump would only add to the wait.
+    if (b.buffering || !settled) return;
+    const c = correction(b.time, expected, 1);
+    if (c.kind === 'jump') {
+      pr.lastSeek = Date.now();
+      b.seek(c.to);
+    }
+  };
+  const tickRef = useRef(partyTick);
+  tickRef.current = partyTick;
+  const inParty = !!party;
+  useEffect(() => {
+    if (!inParty) return;
+    const id = window.setInterval(() => tickRef.current(), PARTY_TICK_MS);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(pr.playTimer);
+    };
+  }, [inParty]);
+  // Each pushed state is applied once, and so is a stream becoming ready to play.
+  useEffect(() => {
+    if (!party) return;
+    applyParty();
+    if (pr.sentSeek) {
+      pr.sentSeek = false;
+      setScrub(null); // the bar was held at the chosen time until the party answered
+    }
+  }, [party && party.state, pb.phase]);
+  // A restarted stream tells the party again when it can play.
+  useEffect(() => {
+    if (party && pb.phase === 'starting') {
+      pr.needReady = true;
+      pr.readySince = 0;
+    }
+  }, [pb.phase]);
+  // After a reconnect the server has forgotten that we were buffering.
+  useEffect(() => {
+    if (party && party.connection > 1 && pr.bufferingSent) party.send({ t: 'buffering', on: true });
+  }, [party && party.connection]);
+
+  const startParty = () => {
+    if (starting) return;
+    setStarting(true);
+    session.send<{ id: string }>('POST', '/api/party', { kind: info.kind, id: info.id, position: pb.time }).then(
+      (r) => nav.replace(partyScreen(session, r.id, { invite: true, play: pb.playing }, makePlayer)),
+      (e) => {
+        setStarting(false);
+        setNote(e && e.message ? e.message : 'Something went wrong, try again');
+      },
+    );
+  };
   const t = scrub !== null ? scrub : pb.time;
   const intro = extras.segments.intro;
   const credits = extras.segments.credits;
@@ -217,13 +454,17 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
   const askingNext = countdown !== null && !!info.next;
 
   const goNext = () => {
+    if (party) {
+      if (info.next) send({ t: 'next', from: info.id }); // everyone moves to the next title together
+      return;
+    }
     if (info.next) nav.replace(playerScreen(session, { kind: 'episode', id: info.next.id, title: item.title, label: info.next.label }, makePlayer));
   };
   const doSkip = () => {
     lastOwnSeek.current = Date.now();
-    if (inIntro) pb.seek(intro!.end);
+    if (inIntro) act.seek(intro!.end);
     else if (info.next) goNext();
-    else if (credits) pb.seek(credits.end);
+    else if (credits) act.seek(credits.end);
   };
 
   // The page has to be see-through where the video is: AVPlay draws it under the web page.
@@ -240,7 +481,7 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
   // Auto-skip (when turned on): reaching an intro or the credits skips it, once each. A part you jumped into yourself
   // is left to play, and the credits of an episode with a next one go straight to it.
   useEffect(() => {
-    if (!autoSkip || !pb.playing || pb.phase !== 'playing' || countdown !== null || scrub !== null) return;
+    if (party || !autoSkip || !pb.playing || pb.phase !== 'playing' || countdown !== null || scrub !== null) return;
     const seg = inIntro ? intro! : inCredits ? credits! : null;
     if (!seg) return;
     const k = (inIntro ? 'intro:' : 'credits:') + seg.start;
@@ -294,6 +535,7 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
+    if (party && party.inviting) return; // the Invite panel takes the focus
     const sr = (el.closest('.screen-root') as HTMLElement | null) || el;
     const seeking = Date.now() - lastOwnSeek.current < OWN_SEEK_MS && !!el.querySelector('.player-bar.focused');
     const target =
@@ -303,7 +545,7 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
       (seeking ? null : el.querySelector<HTMLElement>('.player-skip')) ||
       el.querySelector<HTMLElement>('.player-bar');
     if (target && !target.classList.contains('focused')) focusElement(target, sr);
-  }, [pb.phase, menu, askingNext, skip !== null]);
+  }, [pb.phase, menu, askingNext, skip !== null, confirmEnd, !!(party && party.inviting)]);
 
   const seekBy = (d: number) => {
     lastOwnSeek.current = Date.now();
@@ -312,8 +554,10 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
     setScrub(to);
     window.clearTimeout(timers.current.scrub);
     timers.current.scrub = window.setTimeout(() => {
-      pb.seek(to);
-      setScrub(null);
+      act.seek(to);
+      // In a party the bar stays on the chosen time until the party answers (or a few seconds pass).
+      if (!partyRef.current) setScrub(null);
+      else window.setTimeout(() => setScrub((s) => (s === to ? null : s)), PARTY_SETTLE_MS);
     }, SEEK_SETTLE_MS);
   };
 
@@ -323,22 +567,27 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
     const held = !!e.repeat || (lastKey.current.key === key && now - lastKey.current.at < HELD_MS);
     lastKey.current = { key: key, at: now };
     if (pb.phase === 'failed' || pb.phase === 'starting') return false;
+    if (party && party.inviting) return false; // the Invite panel has the keys
     const hidden = !controls;
     poke();
     // The focus is on the invite popup (it was reached with Up): its buttons keep these keys, the video neither seeks nor skips.
     if ((key === 'left' || key === 'right' || key === 'ok' || key === 'up' || key === 'down') && document.querySelector('.invite-popup .focused')) return false;
     if (key === 'back') {
+      if (confirmEnd) {
+        setConfirmEnd(false);
+        return true;
+      }
       if (!menu) return false; // App leaves the screen; leaving saves the progress
       setMenu(false);
       return true;
     }
     if (key === 'play' || key === 'pause' || key === 'playpause') {
-      if (key === 'play') pb.play();
-      else if (key === 'pause') pb.pause();
-      else pb.toggle();
+      if (key === 'play') act.play();
+      else if (key === 'pause') act.pause();
+      else act.toggle();
       return true;
     }
-    if (menu || askingNext) return false;
+    if (menu || askingNext || confirmEnd) return false;
     if (key === 'ff' || key === 'rw') {
       seekBy(key === 'ff' ? HELD_STEP : -HELD_STEP);
       return true;
@@ -371,6 +620,18 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
     return () => window.removeEventListener('keydown', listen, true);
   }, []);
 
+  const openInvite = () => {
+    setMenu(false);
+    if (party) party.onInvite();
+  };
+  const leaveParty = () => {
+    setMenu(false);
+    if (party) party.onLeave();
+  };
+  const endParty = () => {
+    setMenu(false);
+    setConfirmEnd(true);
+  };
   const chooseAudio = (o: number) => {
     pb.chooseAudio(o);
     setMenu(false);
@@ -395,7 +656,7 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
     }
   };
   const line = pb.phase === 'playing' || pb.phase === 'ended' ? cueAt(cues, pb.time) : '';
-  const showBar = controls && !menu && !askingNext && pb.phase !== 'failed';
+  const showBar = controls && !menu && !askingNext && !confirmEnd && pb.phase !== 'failed';
 
   return (
     <div class={'player' + (showBar ? '' : ' hide-controls')} ref={root}>
@@ -428,10 +689,35 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
             </button>
           </div>
         </div>
+      ) : confirmEnd ? (
+        <div class="dialog player-dialog">
+          <h2>End the party for everyone?</h2>
+          <div class="row">
+            <button data-focusable data-key="end-keep" class="btn" onClick={() => setConfirmEnd(false)}>
+              Keep watching
+            </button>
+            <button
+              data-focusable
+              data-key="end-now"
+              class="btn danger"
+              onClick={() => {
+                setConfirmEnd(false);
+                if (party) party.onEnd();
+              }}
+            >
+              End party
+            </button>
+          </div>
+        </div>
       ) : menu ? (
-        <TracksMenu info={info} pb={pb} subtitle={subtitle} onAudio={chooseAudio} onSubtitle={chooseSubtitle} onQuality={chooseQuality} autoSkip={autoSkip} onAutoSkip={toggleAutoSkip} />
+        <TracksMenu info={info} pb={pb} subtitle={subtitle} onAudio={chooseAudio} onSubtitle={chooseSubtitle} onQuality={chooseQuality} autoSkip={autoSkip} onAutoSkip={toggleAutoSkip} pa={{ party: party, onInvite: openInvite, onLeave: leaveParty, onEnd: endParty, onStart: startParty, starting: starting }} />
       ) : null}
 
+      {party && (party.status === 'reconnecting' || party.waitingFor.length > 0) && (
+        <div class="player-party-status" role="status">
+          {party.status === 'reconnecting' ? 'Reconnecting…' : waitingLabel(party.waitingFor)}
+        </div>
+      )}
       {note && <div class="player-note">{note}</div>}
       {skip && (
         <button data-focusable data-key="skip" class="btn player-skip" onClick={doSkip}>
@@ -439,15 +725,16 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
         </button>
       )}
 
-      {!menu && !askingNext && pb.phase !== 'failed' && (
+      {!menu && !askingNext && !confirmEnd && pb.phase !== 'failed' && (
         <div class="player-bottom">
           <div class="player-titles">
             <h2>{info.title}</h2>
             {info.subtitle && <p>{info.subtitle}</p>}
+            {party && <p class="player-party">{party.members.filter((m) => m.connected).length + ' watching'}</p>}
           </div>
           <div class="player-bar-row">
             <span class="player-clock">{clock(t)}</span>
-            <div data-focusable data-key="bar" class="player-bar" onClick={pb.toggle}>
+            <div data-focusable data-key="bar" class="player-bar" onClick={act.toggle}>
               <SegmentMark seg={intro} duration={duration} kind="intro" />
               <SegmentMark seg={credits} duration={duration} kind="credits" />
               <div class="player-fill" style={{ width: pct(t, duration) }} />
@@ -457,8 +744,8 @@ function Playing({ session, item, info, makePlayer }: { session: Session; item: 
             <span class="player-clock">{clock(duration)}</span>
           </div>
           <div class="row player-buttons">
-            <button data-focusable data-key="playpause" class="btn" onClick={pb.toggle}>
-              {pb.playing ? 'Pause' : 'Play'}
+            <button data-focusable data-key="playpause" class="btn" onClick={act.toggle}>
+              {(party ? party.state.playing : pb.playing) ? 'Pause' : 'Play'}
             </button>
             <button data-focusable data-key="tracks" class="btn" onClick={() => setMenu(true)}>
               Settings

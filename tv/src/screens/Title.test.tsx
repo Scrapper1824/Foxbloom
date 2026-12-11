@@ -127,6 +127,25 @@ describe('Title', () => {
     expect(host.querySelector('.player')).not.toBeNull();
     expect(rf.calls).toContain('/api/play/episode/52/info');
   });
+
+  it('Watch together starts a party for what Play plays and opens it', async () => {
+    const rf = routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress, 'POST /api/party': { id: 'p9', url: '/party/p9' } });
+    await mount(rf.fetchFn);
+    expect(button('Watch together')).not.toBeUndefined();
+    await act(async () => button('Watch together').click());
+    await settle();
+    expect(rf.requests.filter((r) => r.method === 'POST' && r.path === '/api/party')[0].body).toEqual({ kind: 'episode', id: 52, position: 0 });
+    expect(host.querySelector('[data-screen="party"]')!.getAttribute('data-party')).toBe('p9');
+  });
+
+  it('a refused Watch together shows the server\'s message and stays on the page', async () => {
+    const rf = routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress, 'POST /api/party': failWith(404, { error: 'Not found' }) });
+    await mount(rf.fetchFn);
+    await act(async () => button('Watch together').click());
+    await settle();
+    expect(host.querySelector('[data-screen="party"]')).toBeNull();
+    expect(host.querySelector('.title-play-row .manage-error')!.textContent).toBe('Not found');
+  });
 });
 
 describe('Title manage bar', () => {

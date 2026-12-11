@@ -15,6 +15,7 @@ import { ActionState, useActionState } from './actionState';
 import { peekPendingFocus, setPendingFocus } from '../restore';
 import { useFocusWhenReady } from './useFocus';
 import { useBannerScroll, useScrolled } from './useScrolled';
+import { partyScreen } from '../party/Party';
 import { playerScreen } from './Player';
 import { releasesScreen } from './Releases';
 
@@ -210,6 +211,9 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
     // A search holds its request open until it is done: ask for the step now, and keep asking while it runs.
     if (/(^|:)search$/.test(key)) media.reload();
   };
+  /** Watch together: starts a party for what Play would play, and opens it with the Invite panel over it. */
+  const startParty = (kind: 'movie' | 'episode', id: number) =>
+    act.run(nav, session, 'party', () => session.send<{ id: string }>('POST', '/api/party', { kind: kind, id: id, position: 0 }).then((r) => nav.push(partyScreen(session, r.id, { invite: true }))), false);
   const postSearch = (key: string, body: object) => run(key, () => session.send('POST', '/api/media/' + m.id + '/search', body, SEARCH_MS));
   const putWatched = (key: string, episodeIds: number[], watched: boolean) => run(key, () => session.send('PUT', '/api/media/' + m.id + '/watched', { episodeIds: episodeIds, watched: watched }));
   const errorsFor = (prefix: string) => Object.keys(act.errors).filter((k) => k.indexOf(prefix) === 0).map((k) => act.errors[k]);
@@ -278,11 +282,17 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
             <h1>{m.title}</h1>
             <p class="title-meta">{meta}</p>
             {m.play ? (
-              <button data-focusable data-key="play" class="btn btn-play" onClick={() => play(m.play!.kind, m.play!.id, m.play!.label)}>
-                {m.play.resume ? 'Resume' : 'Play'}
-                {m.play.kind === 'episode' && m.play.label ? ' ' + playLabel(m.play.label, many) : ''}
-                {m.play.resume && m.play.minutesLeft ? ' · ' + m.play.minutesLeft + ' min left' : ''}
-              </button>
+              <div class="title-play-row">
+                <button data-focusable data-key="play" class="btn btn-play" onClick={() => play(m.play!.kind, m.play!.id, m.play!.label)}>
+                  {m.play.resume ? 'Resume' : 'Play'}
+                  {m.play.kind === 'episode' && m.play.label ? ' ' + playLabel(m.play.label, many) : ''}
+                  {m.play.resume && m.play.minutesLeft ? ' · ' + m.play.minutesLeft + ' min left' : ''}
+                </button>
+                <button data-focusable data-key="party" aria-disabled={act.busy.party ? 'true' : undefined} class={'btn btn-party' + (act.busy.party ? ' disabled' : '')} onClick={() => !act.busy.party && startParty(m.play!.kind, m.play!.id)}>
+                  {act.busy.party ? 'Starting…' : 'Watch together'}
+                </button>
+                {act.errors.party && <p class="manage-error">{act.errors.party}</p>}
+              </div>
             ) : (
               <>
                 <p class="title-meta">Nothing downloaded yet.</p>

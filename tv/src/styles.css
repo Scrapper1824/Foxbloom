@@ -514,3 +514,23 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .invite-popup-head { font-size: 26px; color: var(--muted); }
 .invite-popup-title { margin: 6px 0 16px; font-size: 36px; font-weight: 700; color: var(--text); }
 .invite-popup-actions > * + * { margin-left: 16px; }
+
+/* Stage 3: watch parties. */
+.player-party { color: var(--muted); }
+.player-party-status { position: absolute; top: 54px; left: 96px; padding: 14px 28px; border-radius: var(--r-ctl); background: var(--glass); box-shadow: 0 0 0 1px var(--glass-edge), 0 24px 60px rgba(0, 0, 0, 0.5); color: var(--text); font-size: 30px; }
+.party-message { max-width: 1400px; margin: 380px auto 40px; text-align: center; }
+.player-msg > .btn { display: block; margin: 0 auto; }
+.invite-panel { width: 1240px; }
+.invite-panel .menu-option { display: flex; justify-content: space-between; }
+.invite-panel .invite-close { margin-top: 28px; }
+.invite-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-state { flex: none; margin-left: 24px; color: var(--muted); }
+.menu-option.focused .invite-state { color: var(--accent-ink); }
+.guest-link { margin-top: 12px; }
+.guest-link .note { margin: 12px 0 4px; }
+.guest-qr { display: block; padding: 12px; background: #fff; border-radius: 12px; image-rendering: -webkit-optimize-contrast; image-rendering: pixelated; }
+.guest-url { margin: 4px 0 0; font-size: 22px; color: var(--text); word-wrap: break-word; }
+.title-play-row { display: flex; flex-wrap: wrap; align-items: center; }
+.title-play-row > * + * { margin-left: 16px; }
+.btn-party { height: 72px; padding: 0 36px; }
+.title-play-row .manage-error { flex-basis: 100%; margin: 12px 0 0; }

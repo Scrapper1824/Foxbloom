@@ -25,7 +25,7 @@ describe('styles.css', () => {
 
 describe('QR codes', () => {
   it('are drawn crisp and never at a made-up size', () => {
-    ['.link-qr', '.totp-qr'].forEach((sel) => {
+    ['.link-qr', '.totp-qr', '.guest-qr'].forEach((sel) => {
       const i = css.indexOf(sel + ' {');
       const body = css.slice(i, css.indexOf('}', i));
       expect(body).toContain('image-rendering: pixelated');

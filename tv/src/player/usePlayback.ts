@@ -48,9 +48,9 @@ export const startPoint = (info: PlayInfo) => (info.position > 30 && info.positi
 /**
  * Runs one title on a TvPlayer: asks the server for a stream (/start), opens it, keeps the clock, saves progress
  * (every 10 s, on pause, at the end and when the screen goes away) and ends converted streams it no longer needs.
- * If the player fails before playback has started, asks once more with forceConvert; a second failure is CANT_PLAY.
+ * `first` replaces where and how it starts (a watch party). If the player fails before playback has started, asks once more with forceConvert; a second failure is CANT_PLAY.
  */
-export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => TvPlayer, onSignedOut: () => void): Playback {
+export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => TvPlayer, onSignedOut: () => void, first?: { at: number; play: boolean }): Playback {
   const base = '/api/play/' + info.kind + '/' + info.id;
   const duration = info.duration;
   const player = useRef<TvPlayer | null>(null);
@@ -68,7 +68,7 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
     playing: false,
     buffering: true,
   });
-  const [time, setTime] = useState(() => startPoint(info));
+  const [time, setTime] = useState(() => (first ? first.at : startPoint(info)));
   const [token, setToken] = useState<string | null>(null);
   const [seekRefused, setSeekRefused] = useState(0);
   const r = useRef({
@@ -203,7 +203,9 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
         save();
         setSt((s) => Object.assign({}, s, { playing: false }));
       });
-    start(startPoint(info), audio, true);
+    // A watch party starts where the party is, and paused: the party's state decides when to play.
+    if (first) start(first.at, audio, first.play);
+    else start(startPoint(info), audio, true);
 
     const clock = window.setInterval(() => {
       if (r.started && r.playing) setTime(now());

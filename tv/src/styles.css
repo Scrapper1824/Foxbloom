@@ -371,3 +371,4 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .dl-pct { width: 130px; margin-left: 16px; color: var(--text); }
 .dl-meta { white-space: nowrap; }
 .dl-chip { flex: none; padding: 2px 16px; color: var(--muted); background: var(--fill-hover); border-radius: var(--r-chip); }
+.list-row-sub.wrap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }

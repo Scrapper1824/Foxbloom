@@ -94,6 +94,8 @@ describe('settings fields', () => {
     expect(row('tmdb').querySelector('.field-row-value')!.textContent).toContain('(set)');
     expect(row('omdb').querySelector('.field-row-value')!.textContent).toBe('Not set');
     await t.press(row('tmdb'));
+    expect(t.texts('.choice-btn')).toEqual(['Type a new one', 'Remove it', 'Keep it']);
+    await t.press(t.host.querySelectorAll('.choice-btn')[0] as HTMLElement);
     const input = t.host.querySelector('.field-input') as HTMLInputElement;
     expect(input.type).toBe('password');
     expect(input.value).toBe('');
@@ -102,9 +104,27 @@ describe('settings fields', () => {
     expect(store.form!.tmdbApiKey).toBe('abc');
   });
 
+  it('a secret that is set can be removed (F1), with Keep it focused first', async () => {
+    await mount();
+    await t.press(row('tmdb'));
+    expect(t.host.querySelector('.choice-btn.focused')!.textContent).toBe('Keep it');
+    await t.press(t.host.querySelectorAll('.choice-btn')[1] as HTMLElement);
+    expect(store.form!.tmdbApiKey).toBe('');
+    expect(row('tmdb').querySelector('.field-row-value')!.textContent).toBe('Not set');
+    expect(store.dirty).toBe(true);
+  });
+
+  it('Keep it leaves a secret alone', async () => {
+    await mount();
+    await t.press(row('tmdb'));
+    await t.press(t.host.querySelector('.choice-btn.focused') as HTMLElement);
+    expect(store.form!.tmdbApiKey).toBe('********');
+  });
+
   it('saving an empty secret keeps the old one', async () => {
     await mount();
     await t.press(row('tmdb'));
+    await t.press(t.host.querySelectorAll('.choice-btn')[0] as HTMLElement);
     await t.press(saveKey());
     expect(store.form!.tmdbApiKey).toBe('********');
     expect(store.dirty).toBe(false);

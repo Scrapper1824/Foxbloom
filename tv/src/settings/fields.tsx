@@ -39,10 +39,22 @@ export function TextField({ id, label, hint, value, onChange, typeHint }: Common
   );
 }
 
-/** A key or password: never shown ("•••••• (set)" / "Not set"), replaced by typing a new one. Saving empty text keeps the old one. */
+/** A key or password: never shown ("•••••• (set)" / "Not set"), replaced by typing a new one or removed. Saving empty text keeps the old one. */
 export function SecretField({ id, label, hint, value, onChange }: Common & { value: string; onChange: (v: string) => void }) {
   const nav = useNav();
   const note = (hint ? hint + ' ' : '') + (value ? 'Type a new one to replace it.' : '');
+  const type = () =>
+    nav.push(
+      editTextScreen({
+        label,
+        value: '',
+        secret: true,
+        hint: note.replace(/\s+$/, '') || undefined,
+        onSave: (v) => {
+          if (v) onChange(v);
+        },
+      }),
+    );
   return (
     <FieldRow
       id={id}
@@ -50,17 +62,21 @@ export function SecretField({ id, label, hint, value, onChange }: Common & { val
       hint={hint}
       muted={!value}
       onPress={() =>
-        nav.push(
-          editTextScreen({
-            label,
-            value: '',
-            secret: true,
-            hint: note.replace(/\s+$/, '') || undefined,
-            onSave: (v) => {
-              if (v) onChange(v);
-            },
-          }),
-        )
+        // One that is set can be replaced or taken away (the server accepts an empty one); one that is not just asks for it.
+        value
+          ? nav.push(
+              choiceScreen({
+                title: label,
+                message: 'It is set. Its value is never shown.',
+                choices: [
+                  { label: 'Type a new one', onPick: type },
+                  { label: 'Remove it', danger: true, onPick: () => onChange('') },
+                  { label: 'Keep it', onPick: () => {} },
+                ],
+                focus: 2,
+              }),
+            )
+          : type()
       }
     >
       {value ? SECRET_SET : 'Not set'}

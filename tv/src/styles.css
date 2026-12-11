@@ -452,3 +452,9 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .test-result { display: block; flex: 1; min-width: 0; font-size: 26px; line-height: 1.25; }
 .test-result.ok { color: var(--ok); }
 .test-result.bad { color: var(--danger); }
+.gpu-lines { margin: 4px 0 12px 28px; }
+.gpu-lines p { margin: 4px 0; font-size: 24px; line-height: 1.25; }
+.gpu-verdict { font-size: 28px; font-weight: 600; }
+.gpu-verdict.ok, .gpu-line.ok { color: var(--ok); }
+.gpu-verdict.bad, .gpu-line.bad { color: var(--danger); }
+.field-seg .field-row-hint { margin-top: 8px; }

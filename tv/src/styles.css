@@ -270,8 +270,8 @@ button.chip { font: inherit; font-size: 26px; font-weight: 600; padding: 6px 22p
 button.chip.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 /* Details (a title to request) and its trailer. */
-.details-original { margin: 0 0 4px; font-size: 28px; color: var(--muted); }
-.details-tagline { margin: 0 0 8px; font-size: 28px; font-style: italic; color: var(--muted); }
+.details-original { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 0 4px; font-size: 28px; color: var(--muted); }
+.details-tagline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 0 8px; font-size: 28px; font-style: italic; color: var(--muted); }
 .details-facts { margin: 0 0 12px; font-size: 28px; color: var(--muted); }
 .details-facts > * + * { margin-left: 20px; }
 .details-cert { padding: 0 10px; border: 2px solid var(--muted); border-radius: 6px; }

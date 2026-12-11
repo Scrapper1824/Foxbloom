@@ -70,11 +70,12 @@ describe('Details', () => {
   });
 
   it('offers Go to title, not Request, for a title already in the library', async () => {
-    await mount(infoFixture({ libraryId: 7 }), { '/api/media/7': { id: 7, title: 'In lib', episodes: [], type: 'movie' } });
+    const { calls } = await mount(infoFixture({ libraryId: 7 }), { '/api/media/7': { id: 7, title: 'In lib', episodes: [], type: 'movie' } });
     expect(buttons()[0]).toBe('Go to title');
     expect(buttons()).not.toContain('Request');
     await click(host.querySelector('.details-actions .btn')!);
-    expect(host.querySelector('[data-screen="title"]') || host.querySelector('.title-page')).not.toBeNull();
+    expect(host.querySelector('[data-screen="details"]')).toBeNull();
+    expect(calls).toContain('/api/media/7');
   });
 
   it('offers Request for a title you do not have', async () => {
@@ -92,6 +93,13 @@ describe('Details', () => {
     const linked: WatchLinks = { ...noLinks, simkl: { configured: true, connected: true, account: 'a' } };
     await mount(infoFixture(), { '/api/watchlist/links': linked, [ITEM]: { item: { status: 'planned' } } });
     expect(buttons()).toContain('Plan to watch');
+  });
+
+  it('gives a movie no watchlist button when only AniList is linked', async () => {
+    const linked: WatchLinks = { ...noLinks, anilist: { configured: true, connected: true, account: 'a', authorizeUrl: null } };
+    const { calls } = await mount(infoFixture(), { '/api/watchlist/links': linked, [ITEM]: { item: { status: 'planned' } } });
+    expect(buttons()).toEqual(['Request']);
+    expect(calls).not.toContain(ITEM);
   });
 
   it('has no watchlist button with nothing linked', async () => {

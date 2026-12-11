@@ -55,7 +55,7 @@ function useWatchlist(session: Session, r: SearchResult): { linked: boolean; sta
   useEffect(() => {
     let live = true;
     session.watchLinks().then((links) => {
-      if (!live || !links || id === undefined || !(links.simkl.connected || links.anilist.connected)) return;
+      if (!live || !links || id === undefined || !(links.simkl.connected || (r.type === 'anime' && links.anilist.connected))) return;
       session.get<{ item: WatchItem | null }>('/api/watchlist/item?type=' + r.type + '&id=' + id).then(
         (d) => live && setState({ linked: true, status: d && d.item ? d.item.status : null }),
         () => live && setState({ linked: true, status: null }),
@@ -107,8 +107,8 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
             {d.tagline && <p class="details-tagline">{d.tagline}</p>}
             <p class="details-facts">
               {d.certification && <span class="details-cert">{d.certification}</span>}
-              {facts.map((f) => (
-                <span key={f}>{f}</span>
+              {facts.map((f, i) => (
+                <span key={i}>{f}</span>
               ))}
             </p>
             {d.ratings.length > 0 && (

@@ -99,7 +99,7 @@ describe('title info column', () => {
 describe('Filters body', () => {
   it('has no side padding of its own (the screen already pads it), so it lines up with the menu and the See all heading', () => {
     const i = css.indexOf('\n.filters-body {');
-    expect(css.slice(i, css.indexOf('}', i))).toMatch(/padding: 8px 0 0;/);
+    expect(css.slice(i, css.indexOf('}', i))).toMatch(/padding: 8px 0 54px;/);
   });
 });
 
@@ -119,5 +119,49 @@ describe('menu bar over a scrolled title page', () => {
     const i = css.indexOf('\n.topbar.over.scrolled {');
     expect(i).toBeGreaterThan(-1);
     expect(css.slice(i, css.indexOf('}', i))).toContain('background: var(--glass)');
+  });
+});
+
+describe('banner edge', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  it('fades the art out to nothing at its bottom edge (a mask), so it melts into the ambient glow with no hard line', () => {
+    expect(body('.banner-media')).toMatch(/-webkit-mask-image: linear-gradient\(to bottom, [^;]*transparent 100%\)/);
+  });
+  it('does not end its own shade in solid page colour (that colour is what made the line against the brighter glow)', () => {
+    expect(body('.banner-shade')).not.toMatch(/#07070a 100%\)/);
+  });
+});
+
+describe('scrolling areas reach the bottom of the screen', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  it('lets .browse and the title page grow into the screen padding, and pads the scrolling content so the last row can still scroll into view', () => {
+    ['.browse', '.title-page'].forEach((sel) => expect(body(sel)).toContain('height: calc(100% + 54px)'));
+    ['.browse-body', '.title-page'].forEach((sel) => expect(body(sel)).toMatch(/padding-bottom: 54px/));
+  });
+});
+
+describe('toggle chips', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  it('are neutral when on or off (orange is for the focus ring only) and draw a check box', () => {
+    expect(body('.chip.on')).not.toMatch(/accent/);
+    expect(body('.chip-box')).toContain('border:');
+    expect(body('.chip.on .chip-box')).toContain('background:');
+    expect(body('.chip.on .chip-box::after')).toContain('border-');
+  });
+});
+
+describe('title page spacing', () => {
+  it('leaves about 24px between the buttons and the overview', () => {
+    const i = css.indexOf('\n.title-overview {');
+    expect(css.slice(i, css.indexOf('}', i))).toMatch(/margin: 24px 0 24px;/);
   });
 });

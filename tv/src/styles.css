@@ -96,7 +96,8 @@ p { color: var(--muted); font-size: 28px; }
 .pin-key { min-width: 0; height: 80px; font-size: 34px; }
 
 /* Task 9 screens: home, library, title, search */
-.browse { display: flex; flex-direction: column; height: 100%; }
+/* 54px taller than the screen's padding box allows: the scrolling area runs to the bottom edge (nothing is cut at y 1026), and its own bottom padding lets the last row scroll fully into view. */
+.browse { display: flex; flex-direction: column; height: calc(100% + 54px); }
 .topbar { position: relative; z-index: 1; flex: none; }
 .topbar-row { display: flex; align-items: center; }
 .topbar-row > * + * { margin-left: 16px; }
@@ -106,7 +107,7 @@ p { color: var(--muted); font-size: 28px; }
 .nav-btn.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .where-label { color: var(--muted); font-size: 24px; }
 .update-notice { margin: 8px 0 0; color: var(--muted); font-size: 26px; }
-.browse-body { flex: 1; overflow: hidden; padding-top: 8px; }
+.browse-body { flex: 1; overflow: hidden; padding-top: 8px; padding-bottom: 54px; }
 .loading { margin: 40px 0; }
 .load-error { display: flex; flex-direction: column; align-items: center; margin-top: 120px; }
 
@@ -146,7 +147,7 @@ p { color: var(--muted); font-size: 28px; }
 .tile-progress span { display: block; height: 100%; background: var(--accent); }
 .poster-grid { overflow: hidden; }
 
-.title-page { height: 100%; overflow: hidden; }
+.title-page { height: calc(100% + 54px); overflow: hidden; padding-bottom: 54px; }
 .title-body { height: 100%; }
 /* The Title page's art is 700px tall; the in-flow banner is the part below the top padding. */
 .title-page .banner { height: 646px; }
@@ -157,12 +158,7 @@ p { color: var(--muted); font-size: 28px; }
 .title-info { flex: 1; min-width: 0; } /* min-width 0: a flex item grows to its widest unwrapped text (the nowrap tagline) otherwise */
 .title-info h1 { margin: 0 0 8px; font-size: 56px; }
 .title-meta { margin: 0 0 12px; }
-.title-overview { color: var(--text); max-height: 216px; overflow: hidden; line-height: 36px; margin: 0 0 24px; }
-.season-chips { display: flex; margin: 8px 0 16px; }
-.season-chips > * + * { margin-left: 16px; }
-.season-chip { font: inherit; font-size: 28px; padding: 10px 28px; color: var(--text); background: var(--fill-hover); border: 4px solid transparent; border-radius: var(--r-chip); }
-.season-chip.current { background: rgba(255, 255, 255, 0.1); }
-.season-chip.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.title-overview { color: var(--text); max-height: 216px; overflow: hidden; line-height: 36px; margin: 24px 0 24px; }
 .title-episodes { position: relative; z-index: 1; }
 .episode-list { display: flex; flex-direction: column; }
 .episode-list > * + * { margin-top: 8px; }
@@ -230,7 +226,12 @@ html.video-on, html.video-on body { background: transparent; }
 .glass { background: var(--glass); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--glass-edge), 0 24px 60px rgba(0, 0, 0, 0.5); }
 .section { margin: 16px 0; padding: 24px 32px; background: var(--fill); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line); }
 .chip { display: inline-block; padding: 2px 14px; font-size: 24px; font-weight: 600; color: var(--muted); background: var(--fill-hover); border-radius: var(--r-chip); }
-.chip.on { color: var(--accent-2); background: var(--accent-soft); }
+.chip.on { color: var(--text); background: var(--fill-active); }
+/* A toggle's check box: empty when off, filled with a tick when on. Neutral; orange is only the focus ring. */
+.chip-box { display: inline-block; position: relative; width: 24px; height: 24px; margin-right: 12px; vertical-align: -4px; border: 3px solid var(--muted); border-radius: 6px; }
+.chip.on .chip-box { background: var(--text); border-color: var(--text); }
+.chip.on .chip-box::after { content: ''; position: absolute; left: 5px; top: 0; width: 6px; height: 12px; border-right: 3px solid #07070a; border-bottom: 3px solid #07070a; -webkit-transform: rotate(45deg); transform: rotate(45deg); }
+.chip.focused .chip-box { border-color: #fff; }
 .segmented { display: inline-flex; padding: 6px; border-radius: var(--r-ctl); background: rgba(0, 0, 0, 0.3); box-shadow: 0 0 0 1px var(--line); }
 .segmented > * + * { margin-left: 4px; }
 .seg-btn { font: inherit; font-size: 28px; font-weight: 500; padding: 8px 28px; color: var(--muted); background: transparent; border: 4px solid transparent; border-radius: 14px; }
@@ -245,9 +246,9 @@ html.video-on, html.video-on body { background: transparent; }
    space; .banner-media is positioned against .screen-root (a containing block outside every overflow:hidden box on these
    screens), so the art reaches x 0..1920 and y 0 without being clipped by the padded containers. */
 .banner { height: 558px; }
-.banner-media { position: absolute; top: 0; left: 0; z-index: 0; width: 1920px; height: 620px; overflow: hidden; background: var(--bg); }
+.banner-media { position: absolute; top: 0; left: 0; z-index: 0; width: 1920px; height: 620px; overflow: hidden; background: var(--bg); -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); }
 .banner-art { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
-.banner-shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(to bottom, rgba(7, 7, 10, 0) 55%, #07070a 100%), linear-gradient(90deg, #07070a 0%, rgba(7, 7, 10, 0.85) 35%, rgba(7, 7, 10, 0) 75%); }
+.banner-shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(to bottom, rgba(7, 7, 10, 0) 55%, rgba(7, 7, 10, 0.5) 100%), linear-gradient(90deg, #07070a 0%, rgba(7, 7, 10, 0.85) 35%, rgba(7, 7, 10, 0) 75%); }
 .banner-text { position: relative; z-index: 1; width: 1000px; padding: 170px 96px 0; }
 .topbar.over + .browse-body { margin-top: 69px; } /* 69px = the floating bar's height below its 54px top padding (the nav row): change together with .topbar / .topbar.over, and the two rules below */
 .topbar.over + .browse-body .banner { height: 489px; }
@@ -264,7 +265,7 @@ html.video-on, html.video-on body { background: transparent; }
 
 /* Discover: See all and Filters screens. */
 .page-title { margin: 8px 0 0; font-size: 44px; } /* the screen already pads 96px: same left edge as the menu and row titles */
-.filters-body { padding: 8px 0 0; } /* the screen already pads 96px */
+.filters-body { padding: 8px 0 54px; } /* the screen already pads 96px */
 .filter-actions { display: flex; margin: 8px 0 16px; }
 .filter-actions > * + * { margin-left: 24px; }
 .filter-field { margin: 0 0 20px; }
@@ -274,6 +275,7 @@ html.video-on, html.video-on body { background: transparent; }
 .chip-wrap > .chip { margin: 0 12px 12px 0; }
 button.chip { font: inherit; font-size: 26px; font-weight: 600; padding: 6px 22px; border: 4px solid transparent; }
 button.chip.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.library-types { margin: 8px 0 16px; }
 
 /* Details (a title to request) and its trailer. */
 .details-original { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 0 4px; font-size: 28px; color: var(--muted); }
@@ -286,9 +288,8 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .rating.pending { opacity: 0.6; }
 .rating-logo { margin-right: 10px; font-size: 20px; font-weight: 800; color: var(--muted); }
 .rating-value { font-weight: 700; }
-.rating-label { margin-left: 8px; font-size: 20px; color: var(--muted); }
 .details-actions { margin: 0 0 16px; }
-.details-overview { max-height: 144px; margin: 0 0 16px; }
+.details-overview { max-height: 144px; margin: 24px 0 16px; }
 .details-info { display: flex; flex-wrap: wrap; }
 .info-item { width: 50%; margin: 0 0 8px; font-size: 26px; }
 .info-label { display: block; font-size: 22px; color: var(--muted); }

@@ -16,9 +16,10 @@ for (const f of readdirSync(dir)) {
   const text = readFileSync(new URL(f, dir), 'utf8');
   if (f.endsWith('.css')) sheets.push([f, text]);
   else if (f.endsWith('.js')) {
-    const re = /createElement\("style"\);\w+\.textContent=("(?:[^"\\]|\\.)*")/g;
+    // The minifier writes the string with whichever quote needs fewer escapes, so accept both.
+    const re = /createElement\("style"\);\w+\.textContent=("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g;
     let m;
-    while ((m = re.exec(text))) sheets.push([f, JSON.parse(m[1])]);
+    while ((m = re.exec(text))) sheets.push([f, new Function('return ' + m[1])()]);
   }
 }
 if (!sheets.length) {

@@ -301,7 +301,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
     bufSince: 0,
     /** A restart of an ended stream has been asked for and the phase has not changed yet. */
     restarting: false,
-    restartedFor: null as unknown,
+    restartedFor: -1,
     /** The party state last pushed (position, time, playing), to tell a real seek or play/pause from a repeat. */
     pushed: null as { playing: boolean; position: number; at: number } | null,
   }).current;
@@ -336,7 +336,8 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   const partyAtEnd = (p: PartyBinding) => {
     const b = pbRef.current;
     // Where this stream really ended (a converted stream can end a second or two short of the probed length).
-    const stop = b.phase === 'ended' && b.endedAt > 0 ? Math.min(duration, b.endedAt) - 2 : duration;
+    // Only trusted within 5 s of the length: a file or conversion cut minutes short must not move the whole party on.
+    const stop = b.phase === 'ended' && b.endedAt > 0 ? Math.max(duration - 5, Math.min(duration, b.endedAt) - 2) : duration;
     return partyPosition(p) >= Math.min(duration - 1, stop);
   };
   /** Where the video is right now, from the player itself (the number the screen shows is up to 250 ms old, and frozen while paused). */
@@ -356,9 +357,9 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   };
   /** The video ended while the party plays on earlier in it: starts the stream again where the party is. */
   const resumeEnded = (p: PartyBinding, b: Playback) => {
-    if (pr.restarting || pr.restartedFor === p.state || partyAtEnd(p)) return;
+    if (pr.restarting || pr.restartedFor === p.state.version || partyAtEnd(p)) return;
     pr.restarting = true;
-    pr.restartedFor = p.state; // one restart for each state the party pushes
+    pr.restartedFor = p.state.version; // one restart for each state the party pushes (a rebroadcast keeps its version)
     setCountdown(null);
     b.restartAt(Math.min(partyPosition(p), Math.max(0, duration - 0.5)), false);
   };

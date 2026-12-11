@@ -62,4 +62,25 @@ describe('Segmented', () => {
     });
     expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('days:7');
   });
+
+  it('focus put on an option later (a redraw or late restore after a Down) stays where it was put', async () => {
+    const { focusElement } = await import('../focus');
+    act(() => {
+      render(
+        <div>
+          <button data-focusable data-key="above">above</button>
+          <Segmented id="days" options={[['7', '7 days'], ['30', '30 days']]} value="30" onPick={() => {}} />
+        </div>,
+        host,
+      );
+    });
+    const key = (k: string) => host.querySelector<HTMLElement>('[data-key="' + k + '"]')!;
+    act(() => focusElement(key('above'), host));
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode: 40 }));
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    act(() => focusElement(key('days:7'), host));
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('days:7');
+  });
 });

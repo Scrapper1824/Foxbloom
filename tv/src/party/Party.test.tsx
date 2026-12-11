@@ -446,6 +446,24 @@ describe('watch party in the player', () => {
       expect(startsOf().length).toBe(2);
     });
 
+    it('a rebroadcast of the same party state (someone joining) does not allow another restart', async () => {
+      await mount({}, {}, { ...movie, next: { id: 6, label: 'S01E02' } });
+      await connect();
+      const m = stateMsg(false, 100);
+      await push(m);
+      await run(2000);
+      player.t = 600;
+      await act(async () => player.end());
+      await settle();
+      await run(1000);
+      expect(startsOf().length).toBe(2);
+      await push({ ...m, members: m.members.concat([{ key: 'u:3', name: 'cy', connected: true, buffering: false }]) });
+      await act(async () => player.end());
+      await settle();
+      await run(1500);
+      expect(startsOf().length).toBe(2);
+    });
+
     it('a jump that aims 4.5 s ahead does not restart the stream because the TV is still behind at the 1.5 s check', async () => {
       const l = late();
       l.lateMs = 4500;
@@ -574,6 +592,21 @@ describe('watch party in the player', () => {
       expect(starts().length).toBe(1);
       await run(10500);
       expect(nexts(s)).toEqual([{ t: 'next', from: 5 }]);
+    });
+
+    it('a stream that stops minutes early while the party plays there restarts, and never asks the party for the next title', async () => {
+      await mount({}, {}, { ...movie, next });
+      const s = await connect();
+      await push(stateMsg(true, 1000));
+      await run(2000);
+      player.t = 1002; // a cut-short file or conversion ends here, 3 minutes before the probed length
+      await act(async () => player.end());
+      await settle();
+      await run(600);
+      expect(host.textContent).not.toContain('Up next');
+      expect(starts().length).toBe(2);
+      await run(12000);
+      expect(nexts(s)).toEqual([]);
     });
 
     it('does not ask for the next title when the party is paused', async () => {

@@ -250,3 +250,8 @@ html.video-on, html.video-on body { background: transparent; }
 .topbar.over { position: absolute; top: 0; left: 0; z-index: 2; width: 1920px; padding: 54px 96px 0; background: transparent; }
 /* A blurred copy of the artwork behind everything. Never animated. */
 .ambient { position: fixed; top: 0; left: 0; z-index: 0; width: 1920px; height: 1080px; object-fit: cover; -webkit-filter: blur(60px); filter: blur(60px); opacity: 0.35; -webkit-transform: scale(1.2); transform: scale(1.2); pointer-events: none; }
+
+/* Discover: the tabs and Filters bar sits above the banner art. */
+.discover-bar { position: relative; z-index: 1; display: flex; align-items: center; padding: 8px 96px; }
+.discover-bar > * + * { margin-left: 24px; }
+.banner-note { display: inline-flex; align-items: center; font-size: 26px; font-weight: 600; opacity: 0.8; }

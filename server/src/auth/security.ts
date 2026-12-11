@@ -5,17 +5,21 @@ import { partyForGuestToken } from '../party/store.js';
 import { sessionTitle } from '../playback/sessions.js';
 import { streamTokenUser } from './streamTokens.js';
 import { userById } from './sessions.js';
+import { peekTicket } from '../party/tickets.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
     user: UserRow | null;
     sessionToken: string | undefined;
     /** How this request signed in: the website cookie, a TV app bearer token, a stream token, or not at all. */
-    authVia: 'cookie' | 'bearer' | 'stream' | null;
+    authVia: 'cookie' | 'bearer' | 'stream' | 'ticket' | null;
     /** A watch-party guest (no account), only when nobody is signed in. */
     guest: { partyId: string; guestId: number; name: string } | null;
   }
 }
+
+/** Requests signed in by a party socket ticket (the socket handler must use the ticket up). */
+export const ticketed = new WeakSet<object>();
 
 /** The only API routes reachable without signing in. Everything else under /api needs a session. */
 /** All an account on the temporary password may do. */
@@ -97,6 +101,7 @@ export const USER_ALLOWED = new Set([
   'POST /api/party',
   'GET /api/party/:id',
   'GET /api/party/:id/socket',
+  'POST /api/party/:id/socket-ticket',
   'POST /api/party/:id/invite',
   'POST /api/party/:id/guest-link',
   'POST /api/party/:id/end',
@@ -129,6 +134,8 @@ export const USER_ALLOWED = new Set([
   'GET /api/continue',
   'DELETE /api/continue/:mediaId',
   'GET /api/home',
+  // Makes a QR code image of the text given (nothing is fetched).
+  'POST /api/qr',
 ]);
 
 /**
@@ -263,6 +270,17 @@ export function registerSecurity(app: FastifyInstance) {
       if (user) {
         req.user = user;
         req.authVia = 'stream';
+      }
+    }
+    // The TV's party socket upgrade carries a one-time ticket (?ticket=) instead of a header. It signs in this one
+    // route only, and only for the ticket's own party; the socket handler uses it up (and refuses if it's gone by then).
+    if (!req.user && req.routeOptions.url === '/api/party/:id/socket') {
+      const uid = peekTicket((req.query as Record<string, unknown> | undefined)?.ticket, (req.params as { id: string }).id);
+      const user = uid ? userById(uid) : null;
+      if (user) {
+        req.user = user;
+        req.authVia = 'ticket';
+        ticketed.add(req);
       }
     }
     req.guest = null;

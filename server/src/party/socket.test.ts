@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { buildApp } from '../app.js';
 import { resetRateLimits } from '../auth/rateLimit.js';
@@ -611,3 +611,98 @@ async function waitFor(cond: () => boolean, ms = MESSAGE_WAIT_MS) {
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+describe('party socket: one-time tickets (the TV app)', () => {
+  const ticketFor = async (cookie: string, partyId: string) => {
+    const res = await call(cookie, 'POST', `/api/party/${partyId}/socket-ticket`);
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().ticket as string;
+  };
+  /** A socket with no cookie and a foreign Origin, as the TV's file:// page opens it. */
+  function tvSocket(partyId: string, ticket: string | null, origin: string | null = 'file://') {
+    const headers: Record<string, string> = {};
+    if (origin) headers.origin = origin;
+    const ws = new WebSocket(`ws://${host}/api/party/${partyId}/socket${ticket === null ? '' : `?ticket=${ticket}`}`, { headers });
+    ws.on('error', () => undefined);
+    open.push(ws);
+    return ws;
+  }
+
+  it('is issued only to someone who can see the party', async () => {
+    const { alice, bob, kid } = await users();
+    const adult = await startParty(alice.cookie, addShow('Spicy', { adult: 1 }).eps[0]);
+    const plain = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    expect((await call(kid.cookie, 'POST', `/api/party/${adult}/socket-ticket`)).statusCode).toBe(404);
+    expect((await call(alice.cookie, 'POST', '/api/party/nope/socket-ticket')).statusCode).toBe(404);
+    expect((await call(undefined, 'POST', `/api/party/${plain}/socket-ticket`)).statusCode).toBe(401);
+    expect(await ticketFor(bob.cookie, plain)).toMatch(/^[0-9a-f]{64}$/);
+    // A guest has no account and gets none.
+    const guest = await guestOf(alice.cookie, plain);
+    expect((await call(guest, 'POST', `/api/party/${plain}/socket-ticket`)).statusCode).toBe(401);
+  });
+
+  it('connects with a foreign Origin and no cookie, and gets the state; as the ticket owner', async () => {
+    const { alice } = await users();
+    const party = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    const c = new Client(tvSocket(party, await ticketFor(alice.cookie, party)));
+    const state = await c.next(isState);
+    expect(state.members.map((m: Msg) => m.name)).toEqual(['alice']);
+  });
+
+  it('without a ticket a foreign Origin is still refused', async () => {
+    const { alice } = await users();
+    const party = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    expect(await refusedWith(rawSocket(party, alice.cookie, 'https://evil.example'))).toBe(403);
+    expect(await refusedWith(tvSocket(party, null))).toBe(401);
+    expect(await refusedWith(tvSocket(party, 'f'.repeat(64)))).toBe(401);
+  });
+
+  it('a ticket does not stand in for the cross-site check of a different cookie user', async () => {
+    const { alice, bob } = await users();
+    const party = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    const t = await ticketFor(alice.cookie, party);
+    const ws = new WebSocket(`ws://${host}/api/party/${party}/socket?ticket=${t}`, { headers: { cookie: bob.cookie, origin: 'https://evil.example' } });
+    ws.on('error', () => undefined);
+    open.push(ws);
+    expect(await refusedWith(ws)).toBe(403);
+  });
+
+  it('a ticket for party A does not open party B', async () => {
+    const { alice } = await users();
+    const show = addShow('Bluey');
+    const a = await startParty(alice.cookie, show.eps[0]);
+    const b = await startParty(alice.cookie, show.eps[1]);
+    const t = await ticketFor(alice.cookie, a);
+    expect(await refusedWith(tvSocket(b, t))).toBe(401);
+  });
+
+  it('works once', async () => {
+    const { alice } = await users();
+    const party = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    const t = await ticketFor(alice.cookie, party);
+    await new Client(tvSocket(party, t)).next(isState);
+    expect(await refusedWith(tvSocket(party, t))).toBe(401);
+  });
+
+  it('expires after 60 seconds', async () => {
+    const { alice } = await users();
+    const party = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    const t = await ticketFor(alice.cookie, party);
+    const real = Date.now;
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => real() + 61_000);
+    try {
+      expect(await refusedWith(tvSocket(party, t))).toBe(401);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('only signs in the socket route: the ticket is no use anywhere else', async () => {
+    const { alice } = await users();
+    const party = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    const t = await ticketFor(alice.cookie, party);
+    const res = await app.inject({ method: 'GET', url: `/api/party/${party}?ticket=${t}` });
+    expect(res.statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: `/api/status?ticket=${t}` })).statusCode).toBe(401);
+  });
+});

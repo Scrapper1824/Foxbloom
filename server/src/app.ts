@@ -11,6 +11,7 @@ import { apiRoutes } from './routes/api.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { setPartyActiveCheck } from './core/notifications.js';
 import { partyRoutes } from './party/routes.js';
+import { qrRoutes } from './qr.js';
 import { partySocketRoutes } from './party/socket.js';
 import { isPartyActive, startParties, stopParties } from './party/store.js';
 import { startStats, stopStats } from './core/stats.js';
@@ -88,6 +89,7 @@ export async function buildApp(opts: {
   await app.register(watchlistRoutes);
   await app.register(notificationRoutes);
   await app.register(partyRoutes);
+  await app.register(qrRoutes);
   await app.register(partySocketRoutes);
   await app.register(playRoutes);
 

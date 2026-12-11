@@ -1,12 +1,13 @@
 // The watch-party sync channel: one websocket per viewer per party, for commands and state pushes.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { crossSite } from '../auth/security.js';
+import { crossSite, ticketed } from '../auth/security.js';
 import { playableEpisodes } from '../core/home.js';
 import { partyForUser } from './routes.js';
 import {
   advance, applyCommand, connect, disconnect, MAX_LEAD_MS, principalKey, setBuffering, tickBuffering,
   type Party, type Principal,
 } from './state.js';
+import { redeemTicket } from './tickets.js';
 import { getParty, onPartyEnded, onPartyLeft, partyAdvanced } from './store.js';
 
 /** Commands (play/pause/seek/buffering/next) a socket may send per second; more are dropped. */
@@ -266,7 +267,12 @@ export async function partySocketRoutes(app: FastifyInstance) {
       // Runs after the sign-in check (onRequest) and before the upgrade completes.
       preHandler: async (req, reply) => {
         if (!req.ws) return; // a plain GET gets the plugin's 404
-        if (crossSite(req, true)) return reply.code(403).send({ error: 'Cross-site request blocked' });
+        // A ticket stands in for the cookie and its cross-site check (the TV has no website origin). It works once.
+        const ticket = (req.query as Record<string, unknown> | undefined)?.ticket;
+        const ticketUser = typeof ticket === 'string' ? redeemTicket(ticket, req.params.id) : null;
+        const viaTicket = ticketUser !== null && ticketUser === req.user?.id;
+        if (ticketed.has(req) && !viaTicket) return reply.code(401).send({ error: 'Not signed in' }); // used up since the sign-in check
+        if (!viaTicket && crossSite(req, true)) return reply.code(403).send({ error: 'Cross-site request blocked' });
         const principal = principalFor(req);
         if (!principal) return reply.code(404).send({ error: 'Not found' });
         principals.set(req.raw, principal);

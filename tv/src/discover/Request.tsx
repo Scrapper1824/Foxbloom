@@ -14,8 +14,9 @@ interface ShowDetails {
 }
 type Audio = 'sub' | 'dub';
 
-export function requestScreen(session: Session, r: SearchResult): Screen {
-  return { name: 'request', render: () => <Request session={session} r={r} /> };
+/** `overDetails`: opened from that title's Details page, which then goes too (the new title replaces both). */
+export function requestScreen(session: Session, r: SearchResult, opts?: { overDetails?: boolean }): Screen {
+  return { name: 'request', render: () => <Request session={session} r={r} overDetails={!!(opts && opts.overDetails)} /> };
 }
 
 function contains(list: number[], n: number): boolean {
@@ -24,7 +25,7 @@ function contains(list: number[], n: number): boolean {
 }
 
 /** Adds a title to the library (or asks an admin to), mirroring the website's Add dialog. */
-function Request({ session, r }: { session: Session; r: SearchResult }) {
+function Request({ session, r, overDetails }: { session: Session; r: SearchResult; overDetails: boolean }) {
   const nav = useNav();
   const id = watchId(r);
   const isSeries = r.type !== 'movie';
@@ -94,7 +95,7 @@ function Request({ session, r }: { session: Session; r: SearchResult }) {
         setBusy(false);
         if (res && res.pending) setPending(true);
         else if (res && res.id) {
-          nav.pop();
+          if (overDetails) nav.pop();
           nav.replace(titleScreen(session, res.id));
         }
       },

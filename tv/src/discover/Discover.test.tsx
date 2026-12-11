@@ -2,11 +2,12 @@ import { act } from 'preact/test-utils';
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../app';
+import { focusElement } from '../focus';
 import { saveState, type Profile } from '../profiles';
 import { routeFetch, settle } from '../testing';
 import { Session } from '../session';
 import { discoverScreen } from './Discover';
-import { browseFixture, pageFixture } from './fixtures';
+import { browseFixture, infoFixture, pageFixture } from './fixtures';
 
 const profile: Profile = { userId: 1, username: 'ann', token: 'tok1', pin: null, failedPins: 0, lockedUntil: 0 };
 
@@ -73,6 +74,26 @@ describe('Discover', () => {
     expect(host.textContent).toContain('Add ' + browseFixture.featured[0].title);
   });
 
+  it('adding from the banner opens the title, and Back from it lands on Discover', async () => {
+    const id = browseFixture.featured[0].tmdbId;
+    await mount({
+      '/api/discover/browse?type=movie': browseFixture,
+      ['/api/discover/info?type=movie&id=' + id]: infoFixture(),
+      'POST /api/media': { id: 12 },
+      '/api/media/12': { id: 12, title: 'Library Movie', episodes: [], type: 'movie' },
+    });
+    await click(host.querySelector('[data-key="dhero:play"]')!);
+    expect(host.querySelector('[data-screen="request"]')).not.toBeNull();
+    await click(host.querySelector('[data-key="request:send"]')!);
+    expect(host.querySelector('.title-page')).not.toBeNull();
+    expect(host.textContent).toContain('Library Movie');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 27 }));
+    });
+    await settle();
+    expect(host.querySelector('[data-screen="discover"]')).not.toBeNull();
+  });
+
   it('More info opens details; a library title says Go to title', async () => {
     const f = { ...browseFixture, featured: [{ ...browseFixture.featured[0], libraryId: 5 }] };
     await mount({ '/api/discover/browse?type=movie': f });
@@ -101,6 +122,33 @@ describe('Discover', () => {
     expect(host.querySelectorAll('.row-title').length).toBe(0);
     expect(host.querySelectorAll('.tile').length).toBeGreaterThan(0);
     expect(host.querySelector('[data-key="dfilters"]')!.textContent).toBe('Filters · 1');
+  });
+
+  const FILTERED = '/api/discover/filter?type=movie&sort=popular&genres=28&page=1';
+  const filteredMount = () =>
+    mount({ '/api/discover/browse?type=movie': browseFixture, [FILTERED]: pageFixture(1, null), '/api/discover/info?type=movie&id=1102': infoFixture() }, (s) => {
+      s.discoverFilters.movie.genres = ['28'];
+    });
+  const focused = () => host.querySelector('.focused') as HTMLElement | null;
+
+  it('with filters set, the first result tile has the focus (not the menu)', async () => {
+    await filteredMount();
+    expect(focused()).not.toBeNull();
+    expect(focused()!.getAttribute('data-key')).toBe('d-movie-filtered:0');
+  });
+
+  it('Back from a title in the filtered grid focuses the opened tile', async () => {
+    await filteredMount();
+    const tile = host.querySelector('[data-key="d-movie-filtered:2"]') as HTMLElement;
+    await act(async () => focusElement(tile, host.querySelector('.screen-root') as HTMLElement));
+    await click(tile);
+    expect(host.querySelector('[data-screen="details"]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 27 }));
+    });
+    await settle();
+    expect(host.querySelector('[data-screen="discover"]')).not.toBeNull();
+    expect(focused()!.getAttribute('data-key')).toBe('d-movie-filtered:2');
   });
 
   it("says why when Discover can't load", async () => {

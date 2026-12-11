@@ -70,10 +70,11 @@ export function Discover({ session }: { session: Session }) {
   const count = activeCount(filters);
   const { data, error, retry } = useLoad<Browse>(session, '/api/discover/browse?type=' + type);
   const content = useRef<HTMLDivElement>(null);
-  // Focus once when the first load finishes; switching tabs keeps the ring on the tab.
+  // Focus once when the first load finishes; switching tabs keeps the ring on the tab. With filters set the result grid
+  // owns the focus (first tile, or the tile Back returns to), so this stays out of it.
   const loaded = useRef(false);
-  if (data || error || count > 0) loaded.current = true;
-  useFocusWhenReady(content, loaded.current);
+  if (data || error) loaded.current = true;
+  useFocusWhenReady(content, loaded.current && count === 0);
 
   const pick = (t: MediaType) => {
     session.discoverType = t;
@@ -98,6 +99,7 @@ export function Discover({ session }: { session: Session }) {
             key={type + filterQuery(type, filters)}
             session={session}
             gridId={'d-' + type + '-filtered'}
+            autoFocus
             path={(page) => '/api/discover/filter?' + filterQuery(type, filters) + '&page=' + page}
             empty="Nothing matches these filters. Try loosening one."
           />

@@ -130,7 +130,7 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
               ) : requested ? (
                 <span class="btn btn-play banner-note">Requested · waiting for approval</span>
               ) : (
-                <button data-focusable data-key="details:primary" class="btn btn-play" onClick={() => nav.push(requestScreen(session, d))}>
+                <button data-focusable data-key="details:primary" class="btn btn-play" onClick={() => nav.push(requestScreen(session, d, { overDetails: true }))}>
                   Request
                 </button>
               )}

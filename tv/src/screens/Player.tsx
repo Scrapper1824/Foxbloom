@@ -450,7 +450,8 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   // Where the video really is (not where you're moving the bar to): passing through an intro shows no Skip button.
   const inIntro = !!intro && pb.time >= intro.start && pb.time < intro.end - 1;
   const inCredits = !!credits && pb.time >= credits.start && pb.time < credits.end - 1;
-  const skip = pb.phase === 'playing' && countdown === null && !menu && scrub === null && (inIntro || inCredits) ? (inIntro ? 'Skip intro' : info.next ? 'Next episode' : 'Skip credits') : null;
+  const inviting = !!(party && party.inviting);
+  const skip = pb.phase === 'playing' && countdown === null && !menu && !confirmEnd && !inviting && scrub === null && (inIntro || inCredits) ? (inIntro ? 'Skip intro' : info.next ? 'Next episode' : 'Skip credits') : null;
   const askingNext = countdown !== null && !!info.next;
 
   const goNext = () => {
@@ -728,7 +729,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
         </button>
       )}
 
-      {!menu && !askingNext && !confirmEnd && pb.phase !== 'failed' && (
+      {!menu && !askingNext && !confirmEnd && !inviting && pb.phase !== 'failed' && (
         <div class="player-bottom">
           <div class="player-titles">
             <h2>{info.title}</h2>

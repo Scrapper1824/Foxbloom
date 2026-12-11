@@ -446,6 +446,22 @@ describe('watch party in the player', () => {
       expect(host.querySelector('[data-key="invite:guest"]')).toBeNull();
     });
 
+    it('while the Invite panel is open the bar, Play, Settings, Next and Skip are not on screen to be focused; Back brings them back', async () => {
+      const ep = { ...movie, segments: { intro: { start: 0, end: 30 } }, next: { id: 6, label: 'S01E02' } };
+      await mount({ '/api/party/invitees?mediaId=5': [{ id: 2, username: 'bob' }] }, { invite: true }, ep);
+      await connect(false, 5);
+      expect(host.querySelector('.invite-panel')).not.toBeNull();
+      expect(host.querySelector('.player-bottom')).toBeNull();
+      expect(host.querySelector('[data-key="skip"]')).toBeNull();
+      ['bar', 'playpause', 'tracks', 'next'].forEach((k) => expect(host.querySelector('[data-key="' + k + '"]')).toBeNull());
+      press(KEYS.back);
+      await settle();
+      expect(host.querySelector('.invite-panel')).toBeNull();
+      expect(byKey('bar')).not.toBeNull();
+      expect(byKey('skip')).not.toBeNull();
+      expect(keyOf()).toBe('skip');
+    });
+
     it('a party just started opens with the Invite panel over it', async () => {
       await mount({ '/api/party/invitees?mediaId=5': [{ id: 2, username: 'bob' }] }, { invite: true });
       await connect();

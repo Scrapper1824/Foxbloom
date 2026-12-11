@@ -1,10 +1,13 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNav, type Screen } from '../app';
-import { PosterGrid } from '../components/PosterGrid';
+import { OfflineError } from '../api';
+import { PosterRow } from '../components/PosterRow';
 import { TopBar } from '../components/TopBar';
+import { detailsScreen } from '../discover/Details';
+import { resultTile, type SearchResult } from '../discover/data';
 import { Field, Keyboard } from '../keyboard';
 import type { Session } from '../session';
-import type { Media } from '../types';
+import type { Media, MediaType } from '../types';
 import { mediaTile, playable } from './Library';
 import { useFocusWhenReady } from './useFocus';
 import { LoadError, useLoad } from './useLoad';
@@ -13,7 +16,24 @@ export function searchScreen(session: Session): Screen {
   return { name: 'search', render: () => <Search session={session} /> };
 }
 
-/** Finds downloaded titles by name: type on the on-screen keyboard, results update as you go. */
+/** How long typing must pause before the website's search is asked. */
+const PAUSE_MS = 600;
+const TYPES: { type: MediaType; label: string }[] = [
+  { type: 'movie', label: 'Movies' },
+  { type: 'show', label: 'Shows' },
+  { type: 'anime', label: 'Anime' },
+];
+
+type Found = Record<MediaType, SearchResult[]>;
+
+/** What /api/discover/search found for one query; `for` is the query it answers. */
+interface Discovered {
+  for: string;
+  found: Found | null;
+  error: string | null;
+}
+
+/** Finds titles by name: downloaded ones to watch, then new movies, shows and anime to request. Type on the on-screen keyboard. */
 export function Search({ session }: { session: Session }) {
   const nav = useNav();
   const [query, setQueryState] = useState(session.searchQuery);
@@ -22,12 +42,51 @@ export function Search({ session }: { session: Session }) {
     setQueryState(session.searchQuery);
   };
   const { data, error, retry } = useLoad<Media[]>(session, '/api/media');
+  const [discovered, setDiscovered] = useState<Discovered | null>(null);
+  const [tries, setTries] = useState(0);
   const content = useRef<HTMLDivElement>(null);
-  // Take the saved focus only once the results exist, so Back finds the result that was focused.
-  useFocusWhenReady(content, !!data || !!error);
+  const first = useRef(true);
+  const q = query.trim();
 
-  const q = query.trim().toLowerCase();
-  const found = data && q ? data.filter((m) => playable(m) && m.title.toLowerCase().indexOf(q) >= 0) : [];
+  // Asks the website's search once typing has paused. A newer query (or leaving) drops an older reply.
+  useEffect(() => {
+    // Coming back with a saved query: search at once, so Back finds the tile that was focused.
+    const wait = first.current ? 0 : PAUSE_MS;
+    first.current = false;
+    setDiscovered(null);
+    if (!q) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      const ask = (type: MediaType) => session.get<SearchResult[]>('/api/discover/search?type=' + type + '&q=' + encodeURIComponent(q));
+      Promise.all([ask('movie'), ask('show'), ask('anime')]).then(
+        (r) => live && setDiscovered({ for: q, found: { movie: r[0] || [], show: r[1] || [], anime: r[2] || [] }, error: null }),
+        (e) => live && setDiscovered({ for: q, found: null, error: e instanceof OfflineError ? "Can't reach Foxbloom" : 'Something went wrong: ' + (e && e.message ? e.message : 'try again') }),
+      );
+    }, wait);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [q, tries, session]);
+
+  // Take the saved focus once, when the library list and (for a saved query) the new titles exist.
+  const settled = useRef(false);
+  if (!settled.current && (!!data || !!error) && (!q || (discovered !== null && discovered.for === q))) settled.current = true;
+  useFocusWhenReady(content, settled.current);
+
+  const lower = q.toLowerCase();
+  const mine = data && lower ? data.filter((m) => playable(m) && m.title.toLowerCase().indexOf(lower) >= 0) : [];
+  const current = discovered && discovered.for === q ? discovered : null;
+  const open = (r: SearchResult) => () => nav.push(detailsScreen(session, r));
+  // Anime that TMDB lists as a movie or show is shown under Anime only (the website does the same).
+  const rows =
+    current && current.found
+      ? TYPES.map((t) => {
+          const items = current.found![t.type].filter((r) => t.type === 'anime' || !r.isAnime);
+          return items.length ? <PosterRow key={t.type} rowId={'search-' + t.type} title={t.label} visible={4} tiles={items.map((r) => resultTile(r, open(r)))} /> : null;
+        })
+      : [];
+  const anyNew = rows.some((r) => !!r);
   return (
     <div class="browse">
       <TopBar session={session} active="search" />
@@ -40,8 +99,11 @@ export function Search({ session }: { session: Session }) {
           {error && <LoadError message={error} onRetry={retry} />}
           {!error && !q && <p class="loading">Type to find something to watch.</p>}
           {!error && q && !data && <p class="loading">Searching…</p>}
-          {data && q && !found.length && <p class="loading">{'Nothing matches "' + query.trim() + '".'}</p>}
-          {found.length > 0 && <PosterGrid gridId="search" cols={3} height={760} tiles={found.map((m) => mediaTile(session, nav, m))} />}
+          {mine.length > 0 && <PosterRow rowId="search" title="In your library" visible={4} tiles={mine.map((m) => mediaTile(session, nav, m))} />}
+          {q && !current && <p class="loading">Looking for new titles…</p>}
+          {current && current.error && <LoadError message={current.error} onRetry={() => setTries(tries + 1)} />}
+          {rows}
+          {data && q && !mine.length && current && !current.error && !anyNew && <p class="loading">{'Nothing matches "' + q + '".'}</p>}
         </div>
       </div>
     </div>

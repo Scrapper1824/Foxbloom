@@ -1,6 +1,6 @@
 import { act } from 'preact/test-utils';
 import { render } from 'preact';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app';
 import { focusElement } from '../focus';
 import { saveState, type Profile } from '../profiles';
@@ -69,5 +69,111 @@ describe('Search', () => {
     await settle();
     expect((host.querySelector('.field-input') as HTMLInputElement).value).toBe('moon');
     expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('search:1');
+  });
+
+  describe('titles to request', () => {
+    const found = (type: string, title: string, extra: Record<string, unknown> = {}) => ({ type, tmdbId: 7, title, year: 2021, poster: null, overview: '', libraryId: null, ...extra });
+    const setup = async (routes: Record<string, unknown>) => {
+      saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+      const { fetchFn, calls } = routeFetch({ '/api/media': [media(1, 'Dune Library', true)], ...routes });
+      const session = new Session(profile, fetchFn);
+      await act(async () => {
+        render(<App initial={{ name: 'search', render: () => <Search session={session} /> }} />, host);
+      });
+      await settle();
+      vi.useFakeTimers();
+      return calls;
+    };
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+      });
+    const type = async (text: string, gap: number) => {
+      const key = (t: string) => (Array.prototype.slice.call(host.querySelectorAll('.key')) as HTMLButtonElement[]).filter((b) => b.textContent === t)[0];
+      for (const c of text.split('')) {
+        act(() => key(c).click());
+        await advance(gap);
+      }
+    };
+    const titles = () => Array.prototype.slice.call(host.querySelectorAll('.row-title')).map((e: Element) => e.textContent);
+    const tileNames = () => Array.prototype.slice.call(host.querySelectorAll('.tile-title')).map((e: Element) => e.textContent);
+    const discoverCalls = (calls: string[]) => calls.filter((c) => c.indexOf('/api/discover/search') === 0);
+    afterEach(() => vi.useRealTimers());
+
+    it('shows library matches first, then titles to request by type', async () => {
+      const calls = await setup({
+        '/api/discover/search?type=movie&q=dune': [found('movie', 'Dune Movie')],
+        '/api/discover/search?type=show&q=dune': [found('show', 'Dune Show')],
+        '/api/discover/search?type=anime&q=dune': [found('anime', 'Dune Anime', { anilistId: 9, tmdbId: undefined })],
+      });
+      await type('dune', 0);
+      await advance(600);
+      expect(discoverCalls(calls).sort()).toEqual(['/api/discover/search?type=anime&q=dune', '/api/discover/search?type=movie&q=dune', '/api/discover/search?type=show&q=dune']);
+      expect(titles()).toEqual(['In your library', 'Movies', 'Shows', 'Anime']);
+    });
+
+    it('leaves out rows with no results', async () => {
+      await setup({ '/api/discover/search?type=movie&q=dune': [found('movie', 'Dune Movie')], '/api/discover/search?type=show&q=dune': [], '/api/discover/search?type=anime&q=dune': [] });
+      await type('dune', 0);
+      await advance(600);
+      expect(titles()).toEqual(['In your library', 'Movies']);
+    });
+
+    it('moves anime found under Movies or Shows to Anime', async () => {
+      await setup({
+        '/api/discover/search?type=movie&q=dune': [found('movie', 'Real Movie'), found('movie', 'Cartoon', { tmdbId: 8, isAnime: true })],
+        '/api/discover/search?type=show&q=dune': [],
+        '/api/discover/search?type=anime&q=dune': [],
+      });
+      await type('dune', 0);
+      await advance(600);
+      expect(tileNames()).toContain('Real Movie');
+      expect(tileNames()).not.toContain('Cartoon');
+    });
+
+    it('searches again only after typing pauses', async () => {
+      const calls = await setup({});
+      await type('dune', 100);
+      expect(discoverCalls(calls)).toEqual([]);
+      await advance(600);
+      expect(discoverCalls(calls).length).toBe(3);
+    });
+
+    it('does not search for a blank query', async () => {
+      const calls = await setup({});
+      await advance(2000);
+      expect(discoverCalls(calls)).toEqual([]);
+    });
+
+    it('a failed search keeps the library results and shows the error in place of the new titles', async () => {
+      await setup({ '/api/discover/search?type=movie&q=dune': 500, '/api/discover/search?type=show&q=dune': [], '/api/discover/search?type=anime&q=dune': [] });
+      await type('dune', 0);
+      await advance(600);
+      expect(titles()).toEqual(['In your library']);
+      expect(host.querySelector('.load-error')).not.toBeNull();
+    });
+
+    it('an older reply does not overwrite newer results', async () => {
+      let release: (v: unknown) => void = () => {};
+      await setup({
+        '/api/discover/search?type=movie&q=dun': () => new Promise((r) => (release = r)),
+        '/api/discover/search?type=show&q=dun': [],
+        '/api/discover/search?type=anime&q=dun': [],
+        '/api/discover/search?type=movie&q=dune': [found('movie', 'Newer')],
+        '/api/discover/search?type=show&q=dune': [],
+        '/api/discover/search?type=anime&q=dune': [],
+      });
+      await type('dun', 0);
+      await advance(600);
+      await type('e', 0);
+      await advance(600);
+      await act(async () => {
+        release([found('movie', 'Older')]);
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+      });
+      expect(tileNames()).toContain('Newer');
+      expect(tileNames()).not.toContain('Older');
+    });
   });
 });

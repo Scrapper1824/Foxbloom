@@ -40,6 +40,20 @@ function scrollArea(el: HTMLElement, area: HTMLElement) {
   if (r.top < a.top || r.bottom > a.bottom) area.scrollTop += r.top - a.top;
 }
 
+/**
+ * A title page (Title, Details) scrolls under its floating menu bar. scrollIntoViewIfNeeded counts the part of the page under
+ * the bar as visible, so a row reached from below can come to rest hidden behind it: scroll the page back until the row
+ * starts just below the bar. (CSS scroll-padding would do this, but Chromium 47 does not have it.)
+ */
+function clearMenuBar(el: HTMLElement) {
+  const page = el.closest && (el.closest('.title-page') as HTMLElement | null);
+  if (!page || el.closest('.topbar')) return;
+  const bar = page.querySelector('.topbar.over');
+  if (!bar) return;
+  const under = bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+  if (under > 0) page.scrollTop -= under;
+}
+
 /** Puts the focus ring on el. Tells listeners (the tile rows) with a bubbling 'foxfocus' event so they can slide their window. */
 export function focusElement(el: HTMLElement, root: HTMLElement) {
   const old = root.querySelectorAll('.focused');
@@ -52,7 +66,10 @@ export function focusElement(el: HTMLElement, root: HTMLElement) {
   const s = el as HTMLElement & { scrollIntoViewIfNeeded?: (center?: boolean) => void };
   const area = areaOf(el);
   if (area) scrollArea(el, area);
-  else if (typeof s.scrollIntoViewIfNeeded === 'function') s.scrollIntoViewIfNeeded(false);
+  else {
+    if (typeof s.scrollIntoViewIfNeeded === 'function') s.scrollIntoViewIfNeeded(false);
+    clearMenuBar(el);
+  }
   el.dispatchEvent(new Event('foxfocus', { bubbles: true }));
 }
 const setFocused = focusElement;

@@ -113,3 +113,11 @@ describe('ambient background', () => {
     expect(rule()).toContain('-webkit-transform: translateZ(0) scale(1.2)');
   });
 });
+
+describe('menu bar over a scrolled title page', () => {
+  it('gets the glass fill (a more specific rule than the transparent floating bar)', () => {
+    const i = css.indexOf('\n.topbar.over.scrolled {');
+    expect(i).toBeGreaterThan(-1);
+    expect(css.slice(i, css.indexOf('}', i))).toContain('background: var(--glass)');
+  });
+});

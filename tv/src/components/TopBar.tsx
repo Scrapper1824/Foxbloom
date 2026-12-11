@@ -16,7 +16,7 @@ export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'search';
 export const UPDATE_NOTICE = 'A TV app update is ready — run Foxbloom TV Setup on your PC';
 
 /** Home / Library / Watchlist / Discover / Search / switch person, the Home-or-Away label, and the update notice. */
-export function TopBar({ session, active, over }: { session: Session; active?: Section; over?: boolean }) {
+export function TopBar({ session, active, over, scrolled }: { session: Session; active?: Section; over?: boolean; scrolled?: boolean }) {
   const nav = useNav();
   const [info, setInfo] = useState<SessionInfo | null>(null);
   useEffect(() => {
@@ -46,7 +46,7 @@ export function TopBar({ session, active, over }: { session: Session; active?: S
   );
   const update = !!(info && info.version && isNewer(info.version, __APP_VERSION__));
   return (
-    <header class={'topbar' + (over ? ' over' : '')}>
+    <header class={'topbar' + (over ? ' over' : '') + (over && scrolled ? ' scrolled' : '')}>
       <div class="topbar-row">
         <Logo size={56} />
         {tab('home', 'Home')}

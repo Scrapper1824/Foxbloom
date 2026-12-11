@@ -67,6 +67,38 @@ describe('Title', () => {
     expect(host.querySelector('.ambient')!.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w300/bd.jpg');
   });
 
+  it('the menu bar takes its glass fill once the page has scrolled, and loses it back at the top', async () => {
+    await mount(routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress }).fetchFn);
+    const page = host.querySelector('.title-page') as HTMLElement;
+    const bar = host.querySelector('.topbar') as HTMLElement;
+    expect(bar.classList.contains('scrolled')).toBe(false);
+    const scrollTo = async (y: number) => {
+      page.scrollTop = y;
+      await act(async () => {
+        page.dispatchEvent(new Event('scroll'));
+      });
+    };
+    await scrollTo(300);
+    expect(bar.classList.contains('scrolled')).toBe(true);
+    await scrollTo(0);
+    expect(bar.classList.contains('scrolled')).toBe(false);
+  });
+
+  it('stops listening to the page scroll when the page goes away', async () => {
+    await mount(routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress }).fetchFn);
+    const page = host.querySelector('.title-page') as HTMLElement;
+    let removed = 0;
+    const orig = page.removeEventListener.bind(page);
+    page.removeEventListener = ((t: string, f: any, o: any) => {
+      if (t === 'scroll') removed++;
+      return orig(t, f, o);
+    }) as any;
+    act(() => {
+      render(null, host);
+    });
+    expect(removed).toBe(1);
+  });
+
   it('every top bar button works on the title page: Library opens the library', async () => {
     await mount(routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress, '/api/media': [], '/api/library': [], '/api/auth/status': {} }).fetchFn);
     expect(host.querySelector('.nav-btn.current')).toBeNull();

@@ -9,6 +9,7 @@ import { titleScreen } from '../screens/Title';
 import { watchStatusScreen } from '../screens/WatchStatus';
 import { LANGUAGES, watchId, watchStatusLabel, type MediaInfo, type Rating, type SearchResult, type WatchItem, type WatchStatus } from './data';
 import { requestScreen } from './Request';
+import { useScrolled } from '../screens/useScrolled';
 import { NO_TRAILERS_KEY, trailerScreen } from './Trailer';
 
 export function detailsScreen(session: Session, r: SearchResult): Screen {
@@ -75,6 +76,8 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
   const { data: d, error, retry } = useLoad<MediaInfo>(session, id === undefined ? null : '/api/discover/info?type=' + r.type + '&id=' + id);
   const list = useWatchlist(session, r);
   const root = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const scrolled = useScrolled(page, !!d);
   useFocusWhenReady(root, !!d || !!error);
 
   if (error) return <div class="title-page" data-screen="details" ref={root}><TopBar session={session} /><LoadError message={error} onRetry={retry} /></div>;
@@ -89,9 +92,9 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
   const showTrailer = !!d.trailer && trailersAllowed();
 
   return (
-    <div class="title-page" data-screen="details">
+    <div class="title-page" data-screen="details" ref={page}>
       {art && <img class="ambient" src={sized(art, 'w300')!} alt="" />}
-      <TopBar session={session} over />
+      <TopBar session={session} over scrolled={scrolled} />
       <div class="title-body" ref={root}>
         <section class="banner title-banner">
           <div class="banner-media">

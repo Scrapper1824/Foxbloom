@@ -6,6 +6,7 @@ import { Segmented } from '../components/Segmented';
 import { TopBar } from '../components/TopBar';
 import { LoadError, useLoad } from './useLoad';
 import { useFocusWhenReady } from './useFocus';
+import { useScrolled } from './useScrolled';
 import { playerScreen } from './Player';
 
 /** The one place that starts playback. */
@@ -55,7 +56,9 @@ export function Title({ session, mediaId }: { session: Session; mediaId: number 
   const prog = useLoad<Progress>(session, '/api/play/progress/' + mediaId);
   const [picked, setPicked] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
   const m = media.data;
+  const scrolled = useScrolled(page, !!m);
   // Watched marks are a nicety: wait for them, but never block the page on them.
   useFocusWhenReady(root, !!m && (!!prog.data || !!prog.error));
 
@@ -75,9 +78,9 @@ export function Title({ session, mediaId }: { session: Session; mediaId: number 
 
   const art = sized(m.backdrop || m.poster, 'w1280');
   return (
-    <div class="title-page">
+    <div class="title-page" ref={page}>
       {art && <img class="ambient" src={sized(art, 'w300')!} alt="" />}
-      <TopBar session={session} over />
+      <TopBar session={session} over scrolled={scrolled} />
       <div class="title-body" ref={root}>
         <section class="banner title-banner">
           <div class="banner-media">

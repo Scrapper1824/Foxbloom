@@ -260,3 +260,35 @@ describe('focus', () => {
     });
   });
 });
+
+describe('focusElement under the floating menu bar of a title page', () => {
+  const box = (top: number, bottom: number) => () => ({ left: 0, right: 100, top, bottom, width: 100, height: bottom - top, x: 0, y: top, toJSON() {} }) as DOMRect;
+  const setup = (rowTop: number) => {
+    const root = document.createElement('div');
+    root.innerHTML = '<div class="title-page"><header class="topbar over"><button data-focusable class="nav-btn"></button></header><div class="title-body"><button data-focusable class="episode"></button></div></div>';
+    const page = root.querySelector('.title-page') as HTMLElement;
+    page.scrollTop = 500;
+    (root.querySelector('.topbar') as HTMLElement).getBoundingClientRect = box(0, 123);
+    const row = root.querySelector('.episode') as HTMLElement;
+    row.getBoundingClientRect = box(rowTop, rowTop + 60);
+    (row as any).scrollIntoViewIfNeeded = () => {};
+    document.body.innerHTML = '';
+    document.body.appendChild(root);
+    return { root, page, row };
+  };
+  it('scrolls a row that came to rest under the bar down, so it ends up just below the bar', () => {
+    const { root, page, row } = setup(54);
+    focusElement(row, root);
+    expect(page.scrollTop).toBe(500 - (123 - 54));
+  });
+  it('leaves a row that is already below the bar alone', () => {
+    const { root, page, row } = setup(200);
+    focusElement(row, root);
+    expect(page.scrollTop).toBe(500);
+  });
+  it('does not scroll for the menu buttons themselves', () => {
+    const { root, page } = setup(200);
+    focusElement(root.querySelector('.nav-btn') as HTMLElement, root);
+    expect(page.scrollTop).toBe(500);
+  });
+});

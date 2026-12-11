@@ -58,18 +58,18 @@ export class Session {
     return this.picking;
   }
 
-  get<T>(path: string): Promise<T> {
-    return this.send<T>('GET', path);
+  get<T>(path: string, timeoutMs?: number): Promise<T> {
+    return this.send<T>('GET', path, undefined, timeoutMs);
   }
 
-  send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  send<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
     const self = this;
     const attempt = function (): Promise<T> {
-      return self.pick(false).then(function () { return self.api!.send<T>(method, path, body); });
+      return self.pick(false).then(function () { return self.api!.send<T>(method, path, body, timeoutMs); });
     };
     return attempt().then(undefined, function (e) {
       if (!(e instanceof OfflineError)) throw e;
-      return self.pick(true).then(function () { return self.api!.send<T>(method, path, body); });
+      return self.pick(true).then(function () { return self.api!.send<T>(method, path, body, timeoutMs); });
     });
   }
 

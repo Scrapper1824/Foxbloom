@@ -34,7 +34,8 @@ export class Api {
     return this.send<T>('GET', path);
   }
 
-  send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  /** `timeoutMs`: for the few requests that legitimately take long (a search through the indexers). */
+  send<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
     const headers: Record<string, string> = { 'x-requested-with': 'mediarr' };
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
     const init: { method: string; headers: Record<string, string>; body?: string } = { method: method, headers: headers };
@@ -44,7 +45,7 @@ export class Api {
     }
     let req;
     try { req = this.fetchFn(this.base + path, init); } catch (e) { return Promise.reject(new OfflineError()); }
-    return withTimeout(req, this.timeoutMs, function () { return new OfflineError(); }).then(
+    return withTimeout(req, timeoutMs || this.timeoutMs, function () { return new OfflineError(); }).then(
       function (res) {
         if (res.status === 401) throw new SignedOutError();
         if (!res.ok) {

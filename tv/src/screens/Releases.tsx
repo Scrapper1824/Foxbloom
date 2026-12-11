@@ -33,11 +33,13 @@ export function releasesPath(scope: ReleaseScope): string {
   return '/api/media/' + scope.mediaId + '/releases' + (q.length ? '?' + q.join('&') : '');
 }
 
+/** How long a search through the indexers may take before the TV gives up (the default 20 s is for ordinary requests). */
+export const LONG_MS = 180000;
 const noReload = () => {};
 
 function Releases({ session, scope, actions, grabbed }: { session: Session; scope: ReleaseScope; actions: ActionState; grabbed: Record<string, boolean> }) {
   const nav = useNav();
-  const list = useLoad<Release[]>(session, releasesPath(scope));
+  const list = useLoad<Release[]>(session, releasesPath(scope), LONG_MS); // asking the indexers can take a while
   useActionState(actions, noReload); // a grab does not search the indexers again
   const [showRejected, setShowRejected] = useState(false);
 

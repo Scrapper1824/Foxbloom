@@ -31,6 +31,17 @@ describe('Api', () => {
     await expect(api.get('/api/me')).rejects.toBeInstanceOf(SignedOutError);
   });
 
+  it('a request can ask for a longer timeout than the default', async () => {
+    vi.useFakeTimers();
+    let answer: (r: unknown) => void = () => {};
+    const api = new Api('https://x', 't', fn(() => new Promise((r) => (answer = r))), 100);
+    const p = api.send('POST', '/slow', {}, 1000);
+    await vi.advanceTimersByTimeAsync(500);
+    answer(res(200, { ok: 1 }));
+    expect(await p).toEqual({ ok: 1 });
+    vi.useRealTimers();
+  });
+
   it('throws OfflineError on network failure and on timeout', async () => {
     await expect(new Api('https://x', 't', fn(async () => { throw new TypeError('fail'); })).get('/a')).rejects.toBeInstanceOf(OfflineError);
     vi.useFakeTimers();

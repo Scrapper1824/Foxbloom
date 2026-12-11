@@ -33,6 +33,8 @@ const SEARCH_POLL_MS = 3000;
 const pollMs = (m: MediaDetail | null) => (m && m.search && m.search.running ? SEARCH_POLL_MS : 0);
 /** A finished search's message stays on the page for this long. */
 const NOTICE_MS = 30 * 60000;
+/** A search the server runs before it answers can take minutes. */
+const SEARCH_MS = 600000;
 
 const SPECIALS = 0;
 const seasonName = (n: number) => (n === SPECIALS ? 'Specials' : 'Season ' + n);
@@ -221,7 +223,7 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
                 aria-disabled={searching ? 'true' : undefined}
                 class={'btn small' + (searching ? ' disabled' : '')}
                 onClick={() => {
-                  if (!searching) run('search', () => session.send('POST', '/api/media/' + m.id + '/search', {}));
+                  if (!searching) run('search', () => session.send('POST', '/api/media/' + m.id + '/search', {}, SEARCH_MS));
                 }}
               >
                 {searching ? 'Searching…' : m.type === 'movie' ? 'Search again' : 'Search missing'}

@@ -18,7 +18,7 @@ export function loadErrorText(e: any): string {
 }
 
 /** Loads `path` for this person. Signed out: marks the profile and goes to Who's watching. */
-export function useLoad<T>(session: Session, path: string | null): Loaded<T> {
+export function useLoad<T>(session: Session, path: string | null, timeoutMs?: number): Loaded<T> {
   const nav = useNav();
   const [state, setState] = useState<{ data: T | null; error: string | null }>({ data: null, error: null });
   const [tries, setTries] = useState(0);
@@ -27,7 +27,7 @@ export function useLoad<T>(session: Session, path: string | null): Loaded<T> {
     if (!path) return;
     let live = true;
     setState({ data: null, error: null });
-    session.get<T>(path).then(
+    session.get<T>(path, timeoutMs).then(
       (d) => live && setState({ data: d, error: null }),
       (e) => {
         if (!live) return;

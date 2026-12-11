@@ -27,6 +27,39 @@ export interface FolderSpace {
 }
 export type FolderSpaces = Record<'moviesRoots' | 'showsRoots' | 'animeRoots', FolderSpace[]>;
 
+/** One folder in the library scan's "needs identifying" list. */
+export interface Unmatched {
+  type: 'movie' | 'show' | 'anime';
+  root: string;
+  folder: string;
+  guess: { title: string; year: number | null };
+  reason: string;
+}
+/** /api/library/scan: the running or last scan. */
+export interface ScanStatus {
+  running: boolean;
+  startedAt: string | null;
+  finishedAt: string | null;
+  current: string | null;
+  added: { id: number; type: string; title: string }[];
+  linked: number;
+  missing: number;
+  unmatched: Unmatched[];
+  error: string | null;
+}
+
+/** /api/system/gpu-test */
+export interface GpuTestResult {
+  testedAt: string;
+  session: { name: string; id: number; state: string } | null;
+  encoders: { encoder: string; label: string; works: boolean; error: string | null }[];
+  using: string;
+  usingLabel: string;
+  wasFallingBack: boolean;
+  verdict: 'gpu' | 'cpu-only' | 'gpu-off';
+  advice: string;
+}
+
 /** The settings a service's test reads: changing one of them makes an earlier answer stale. */
 const TEST_KEYS: Record<string, Array<keyof Settings>> = {
   tmdb: ['tmdbApiKey'],
@@ -66,6 +99,12 @@ export class SettingsStore {
   foldersLoading = false;
   /** Asking failed (not asked again until something is saved). */
   foldersFailed = false;
+  /** The library scan as last seen (the page asks again each time it opens). */
+  scan: ScanStatus | null = null;
+  /** Check now (Downloading): what it found. */
+  monitor: string | null = null;
+  /** The graphics card test's answer (Playback). */
+  gpu: GpuTestResult | null = null;
 
   subscribe(f: () => void): () => void {
     this.listeners.push(f);

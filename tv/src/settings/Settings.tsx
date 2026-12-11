@@ -8,6 +8,7 @@ import { useFocusWhenReady } from '../screens/useFocus';
 import { LoadError } from '../screens/useLoad';
 import type { Session, SessionInfo } from '../session';
 import { AccountPage } from './Account';
+import { LibrarySection } from './Library';
 import { Overview } from './Overview';
 import { SaveBar } from './SaveBar';
 import { SettingsStore, useLeaveGuard, useSettingsForm } from './useSettingsForm';
@@ -92,12 +93,15 @@ function AdminSettings({ session, store }: { session: Session; store: SettingsSt
     const first = scroll.current.querySelector<HTMLElement>('[data-focusable]');
     if (first) focusElement(first, rootOf());
   });
-  // The control that had the focus went (Save after saving): the current section's entry in the list takes it.
+  // Where the focus last was in the page (its place among the page's controls), to repair it when that control goes.
+  const lastAt = useRef(0);
+  // The control that had the focus went (a folder removed, Save after saving): the control now at its place takes it, else the current section.
   useLayoutEffect(() => {
     const b = body.current;
     if (!ready || !b || peekPendingFocus() || b.closest('.screen-root')!.querySelector('.focused')) return;
-    const cur = b.querySelector<HTMLElement>('.settings-nav-item.current');
-    if (cur) focusElement(cur, rootOf());
+    const items = b.querySelectorAll<HTMLElement>('.settings-main [data-focusable]');
+    const el = items.length ? items[Math.min(lastAt.current, items.length - 1)] : b.querySelector<HTMLElement>('.settings-nav-item.current');
+    if (el) focusElement(el, rootOf());
   });
 
   // Right from the list goes to the top of the page; Left from the page goes back to the current section in the list.
@@ -114,6 +118,7 @@ function AdminSettings({ session, store }: { session: Session; store: SettingsSt
     const onFocus = (e: Event) => {
       const t = e.target as HTMLElement;
       const inNav = !!t.closest('.settings-nav');
+      if (!inNav) lastAt.current = Math.max(0, Array.prototype.indexOf.call(el.querySelectorAll('.settings-main [data-focusable]'), t));
       if (inNav && zone === 'page' && key === 'left') {
         const cur = el.querySelector<HTMLElement>('.settings-nav-item.current');
         if (cur && cur !== t) {
@@ -145,6 +150,7 @@ function AdminSettings({ session, store }: { session: Session; store: SettingsSt
   if (form.loadError) page = <LoadError message={form.loadError} onRetry={form.retry} />;
   else if (!form.form) page = <p class="loading">Loading…</p>;
   else if (meta.id === 'overview') page = <Overview session={session} store={store} go={choose} />;
+  else if (meta.id === 'library') page = <LibrarySection session={session} store={store} />;
   else if (meta.id === 'account') page = <AccountPage session={session} />;
   else page = <p class="note">This page is not on the TV yet. Use the website for now.</p>;
 

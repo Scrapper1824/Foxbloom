@@ -1,0 +1,205 @@
+import { useEffect } from 'preact/hooks';
+import { useNav } from '../app';
+import { withAdminPin } from '../adminPin';
+import { choiceScreen } from '../components/Choice';
+import { ListRow } from '../components/ListRow';
+import type { SearchResult } from '../discover/data';
+import { ActionState, useActionState } from '../screens/actionState';
+import { LoadError } from '../screens/useLoad';
+import { usePoll } from '../screens/usePoll';
+import type { Session } from '../session';
+import type { Settings } from '../types';
+import { editTextScreen } from './editText';
+import { NumberField } from './fields';
+import type { FolderSpace, ScanStatus, SettingsStore, Unmatched } from './useSettingsForm';
+
+type RootKey = 'moviesRoots' | 'showsRoots' | 'animeRoots';
+
+const GROUPS: { key: RootKey; label: string; example: string }[] = [
+  { key: 'moviesRoots', label: 'Movies', example: 'D:\\Media\\Movies' },
+  { key: 'showsRoots', label: 'Shows', example: 'D:\\Media\\Shows' },
+  { key: 'animeRoots', label: 'Anime', example: 'D:\\Media\\Anime' },
+];
+const KIND: Record<string, string> = { movie: 'Movie', show: 'Show', anime: 'Anime' };
+
+const gb = (bytes: number) => {
+  const g = bytes / Math.pow(1024, 3);
+  return g >= 1024 ? (g / 1024).toFixed(1) + ' TB' : Math.round(g) + ' GB';
+};
+
+/** Settings → Library: the folders each type is kept in, how much room to leave, and the scan that finds titles already there. */
+export function LibrarySection({ session, store }: { session: Session; store: SettingsStore }) {
+  const nav = useNav();
+  const form = store.form as Settings;
+  const poll = usePoll<ScanStatus>(session, '/api/library/scan', (d) => (d && d.running ? 1000 : 0));
+  useActionState(store.actions, poll.reload);
+  if (poll.data) store.scan = poll.data;
+  const scan = poll.data || store.scan;
+  useEffect(() => {
+    store.ensureFolders(session);
+  });
+  const actions: ActionState = store.actions;
+
+  /** Behind the PIN: the request, then the scan status is asked again. */
+  const admin = (key: string, send: () => Promise<unknown>) => withAdminPin(nav, session, () => actions.run(nav, session, key, send));
+
+  const subFor = (key: RootKey, path: string): { sub?: string; error?: string } => {
+    const info: FolderSpace | undefined = store.folders ? store.folders[key].filter((s) => s.path === path.replace(/^\s+|\s+$/g, ''))[0] : undefined;
+    if (!info) return {};
+    if (!info.exists) return { error: 'Folder not found' };
+    if (info.freeBytes === null || info.totalBytes === null) return {};
+    const low = info.freeBytes < form.minFreeSpaceGb * Math.pow(1024, 3);
+    return { sub: gb(info.freeBytes) + ' free of ' + gb(info.totalBytes) + (low ? (form[key].length > 1 ? ' · nearly full, new titles go to the next folder' : ' · nearly full') : '') };
+  };
+
+  const addFolder = (g: (typeof GROUPS)[0]) =>
+    nav.push(
+      editTextScreen({
+        label: g.label + ' folder',
+        value: '',
+        hint: 'The folder as qBittorrent sees it, for example ' + g.example + '. With more than one folder, each new title goes to the first whose drive has room.',
+        onSave: (v) => {
+          const path = v.replace(/^\s+|\s+$/g, '');
+          if (path && store.form) store.set({ [g.key]: store.form[g.key].concat([path]) });
+        },
+      }),
+    );
+
+  const identify = (u: Unmatched) => {
+    const key = 'identify:' + u.type + ':' + u.folder;
+    const kind = KIND[u.type].toLowerCase();
+    actions.run(
+      nav,
+      session,
+      key,
+      () =>
+        session.get<SearchResult[]>('/api/discover/search?type=' + u.type + '&q=' + encodeURIComponent(u.guess.title)).then((found) => {
+          // Titles already in the library can't be picked (the website greys them out).
+          const list = (found || []).filter((r) => !r.libraryId).slice(0, 6);
+          if (!list.length) throw new Error('Nothing new matches “' + u.guess.title + '”');
+          if (!actions.update) return; // this page is not on screen any more
+          nav.push(
+            choiceScreen({
+              title: 'Which ' + kind + ' is “' + u.folder + '”?',
+              choices: list
+                .map((r) => ({
+                  label: r.title + (r.year ? ' (' + r.year + ')' : ''),
+                  onPick: () =>
+                    admin(key, () =>
+                      session
+                        .send<{ id: number; status: ScanStatus }>('POST', '/api/library/identify', { type: u.type, root: u.root, folder: u.folder, tmdbId: r.tmdbId, anilistId: r.anilistId })
+                        .then((r2) => {
+                          if (r2 && r2.status) store.scan = r2.status;
+                        }),
+                    ),
+                }))
+                .concat([{ label: 'None of these', onPick: () => {} }]),
+            }),
+          );
+        }),
+      false,
+    );
+  };
+
+  const finished = scan && scan.finishedAt && !scan.running;
+  const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
+
+  return (
+    <div class="library-settings">
+      <p class="note">
+        qBittorrent downloads straight into these folders, then Foxbloom renames the result. Use paths as qBittorrent sees them. With more than one folder
+        (say, one per drive), each new title goes to the first folder whose drive still has room.
+      </p>
+      {GROUPS.map((g) => {
+        const roots = form[g.key];
+        return (
+          <div key={g.key}>
+            <h3 class="list-heading">{g.label}</h3>
+            {!roots.length && <p class="note">No folder yet.</p>}
+            {roots.map((p, i) => {
+              const s = subFor(g.key, p);
+              return (
+                <ListRow
+                  key={g.key + i}
+                  id={g.key + i}
+                  focusKey={'root:' + g.key + ':' + i}
+                  title={p}
+                  sub={s.sub}
+                  error={s.error}
+                  actions={[{ key: 'remove', label: 'Remove', danger: true, onPick: () => store.set({ [g.key]: roots.filter((_, j) => j !== i) }) }]}
+                />
+              );
+            })}
+            <button data-focusable data-key={'add:' + g.key} class="btn add-folder" onClick={() => addFolder(g)}>
+              Add folder
+            </button>
+          </div>
+        );
+      })}
+      <NumberField
+        id="minFree"
+        label="Keep free on each drive (GB)"
+        hint="When a drive has less free space than this, new titles go to the next folder. A show that would push its drive below this keeps its new episodes in a folder of the same name on the next drive."
+        value={form.minFreeSpaceGb}
+        min={0}
+        onChange={(v) => store.set({ minFreeSpaceGb: v })}
+      />
+
+      <h3 class="list-heading">Find what’s already there</h3>
+      <p class="note">
+        Adds titles that are already in your library folders: each folder is matched to TMDB or AniList by its name (for example Dune (2021)) and its video files are linked to their episodes. Nothing is renamed, moved or downloaded.
+        Each title needs its own folder.
+      </p>
+      {poll.error && !scan && <LoadError message={poll.error} onRetry={poll.retry} />}
+      <div class="settings-actions">
+        <button
+          data-focusable
+          data-key="scan:now"
+          aria-disabled={scan && scan.running ? 'true' : undefined}
+          class={'btn' + (scan && scan.running ? ' disabled' : '')}
+          onClick={() => {
+            if (scan && scan.running) return;
+            admin('scan', () =>
+              session.send<ScanStatus>('POST', '/api/library/scan').then((s) => {
+                if (s) store.scan = s;
+              }),
+            );
+          }}
+        >
+          {scan && scan.running ? 'Scanning…' : actions.busy.scan ? 'Starting…' : 'Scan now'}
+        </button>
+      </div>
+      {actions.errors.scan && <p class="manage-error">{actions.errors.scan}</p>}
+      {scan && scan.running && <p class="note scan-line">{scan.current ? 'Looking at ' + scan.current + '…' : 'Starting…'}</p>}
+      {scan && scan.error && <p class="manage-error">{scan.error}</p>}
+      {finished && (
+        <p class="note scan-line">
+          {'Last scan ' + new Date(scan!.finishedAt!).toLocaleString() + ': ' + plural(scan!.added.length, 'title', 'titles') + ' added, ' + plural(scan!.linked, 'file', 'files') + ' found' + (scan!.missing ? ', ' + plural(scan!.missing, 'missing file', 'missing files') + ' removed' : '') + '.'}
+        </p>
+      )}
+      <NumberField id="scanHours" label="Scan every (hours)" hint="0 means only when you press Scan now." value={form.libraryScanHours} min={0} max={168} onChange={(v) => store.set({ libraryScanHours: v })} />
+
+      {scan && scan.unmatched.length > 0 && (
+        <div>
+          <h3 class="list-heading">{'Needs identifying (' + scan.unmatched.length + ')'}</h3>
+          {scan.unmatched.map((u) => {
+            const key = 'identify:' + u.type + ':' + u.folder;
+            return (
+              <ListRow
+                key={key}
+                id={key}
+                focusKey={'unmatched:' + key}
+                title={u.folder}
+                sub={u.reason}
+                wrapSub
+                badge={{ text: KIND[u.type], tone: 'muted' }}
+                error={actions.errors[key]}
+                actions={[{ key: 'identify', label: actions.busy[key] ? 'Looking…' : 'Identify', disabled: !!actions.busy[key], onPick: () => identify(u) }]}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

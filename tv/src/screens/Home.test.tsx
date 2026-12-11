@@ -194,4 +194,94 @@ describe('Home', () => {
     expect(host.querySelector('.title-page')).toBeNull();
     expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('recent:1');
   });
+
+  describe('Continue watching tiles', () => {
+    const focusTile = (k: string) =>
+      act(async () => {
+        focusElement(host.querySelector('[data-key="' + k + '"]') as HTMLElement, host);
+      });
+    const labels = () => (Array.prototype.slice.call(host.querySelectorAll('.choice-btn')) as HTMLElement[]).map((b) => b.textContent);
+    const routes = { '/api/auth/status': {}, '/api/media/7': { ...detail, id: 7 }, '/api/play/progress/7': {} };
+
+    it('OK opens a dialog: Resume (focused), Go to title, Remove from Continue watching', async () => {
+      const rf = routeFetch({ '/api/home': home(), ...routes });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await press(13);
+      await settle();
+      expect(labels()).toEqual(['Resume S1 E5', 'Go to title', 'Remove from Continue watching']);
+      expect(host.querySelector('.choice-btn.focused')!.textContent).toBe('Resume S1 E5');
+      expect(host.querySelector('.choice-btn.danger')!.textContent).toBe('Remove from Continue watching');
+      expect(rf.calls.filter((c) => c.indexOf('/api/play') === 0 && c.indexOf('progress') < 0).length).toBe(0);
+    });
+
+    it('Resume plays it', async () => {
+      const rf = routeFetch({ '/api/home': home(), ...routes });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await press(13);
+      await settle();
+      await press(13);
+      await settle();
+      expect(host.querySelector('.player')).not.toBeNull();
+      expect(rf.calls).toContain('/api/play/episode/70/info');
+    });
+
+    it('Go to title opens the title page', async () => {
+      const rf = routeFetch({ '/api/home': home(), ...routes });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await press(13);
+      await settle();
+      await act(async () => {
+        (host.querySelectorAll('.choice-btn')[1] as HTMLElement).click();
+      });
+      await settle();
+      expect(host.querySelector('.title-page')).not.toBeNull();
+      expect(rf.calls).toContain('/api/media/7');
+    });
+
+    it('Remove deletes it from Continue watching, and the row loads again without it', async () => {
+      let removed = false;
+      const rf = routeFetch({
+        '/api/home': () => Promise.resolve(removed ? home({ continue: [] }) : home()),
+        'DELETE /api/continue/7': () => ((removed = true), Promise.resolve({})),
+        ...routes,
+      });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await press(13);
+      await settle();
+      await act(async () => {
+        (host.querySelectorAll('.choice-btn')[2] as HTMLElement).click();
+      });
+      await settle();
+      expect(rf.requests.filter((r) => r.method === 'DELETE').map((r) => r.path)).toEqual(['/api/continue/7']);
+      expect(rowTitles()).not.toContain('Continue watching');
+      expect(host.querySelector('.choice-btn')).toBeNull();
+    });
+
+    it('Back leaves the dialog without doing anything', async () => {
+      const rf = routeFetch({ '/api/home': home(), ...routes });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await press(13);
+      await settle();
+      await press(10009);
+      await settle();
+      expect(host.querySelector('.choice-btn')).toBeNull();
+      expect(rf.requests.filter((r) => r.method === 'DELETE').length).toBe(0);
+      expect(rowTitles()[0]).toBe('Continue watching');
+    });
+
+    it("the remote's Play key still plays at once", async () => {
+      const rf = routeFetch({ '/api/home': home(), ...routes });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await press(415);
+      await settle();
+      expect(host.querySelector('.choice-btn')).toBeNull();
+      expect(rf.calls).toContain('/api/play/episode/70/info');
+    });
+  });
 });

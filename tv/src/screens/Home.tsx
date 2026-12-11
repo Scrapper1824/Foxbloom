@@ -1,19 +1,24 @@
 import { useRef } from 'preact/hooks';
 import { useNav, type Nav, type Screen } from '../app';
+import { choiceScreen } from '../components/Choice';
 import { PosterRow, type TileData } from '../components/PosterRow';
 import { TopBar } from '../components/TopBar';
 import { defaultFetch, type FetchFn } from '../connection';
 import { Session } from '../session';
 import { sized, shortEp, TYPE_LABEL, TYPES, type ContinueItem, type HomeData, type PlayableTitle, type PlayTarget } from '../types';
 import { openPlayer, titleScreen } from './Title';
-import { LoadError, useLoad } from './useLoad';
+import { LoadError } from './useLoad';
+import { usePoll } from './usePoll';
+import { ActionState, useActionState } from './actionState';
 import { useFocusWhenReady } from './useFocus';
 import { useBannerScroll } from './useScrolled';
 
 /** The Home screen for one person; pass an existing session to keep its chosen address. */
 export function homeScreen(profile: Session['profile'], fetchFn?: FetchFn, existing?: Session): Screen {
   const session = existing || new Session(profile, fetchFn || defaultFetch);
-  return { name: 'home', render: () => <Home session={session} /> };
+  // Made once per opening: a removal started from the dialog finishes after the page has come back as a new instance.
+  const actions = new ActionState();
+  return { name: 'home', render: () => <Home session={session} actions={actions} /> };
 }
 
 const playItem = (title: string, p: PlayTarget) => ({ kind: p.kind, id: p.id, title: title, label: p.label });
@@ -35,18 +40,32 @@ export function posterTile(nav: Nav, session: Session, t: PlayableTitle): TileDa
   };
 }
 
-function continueTile(nav: Nav, session: Session, c: ContinueItem): TileData {
+function continueTile(nav: Nav, session: Session, actions: ActionState, c: ContinueItem): TileData {
   const sub = c.upNext
     ? 'Up next · ' + shortEp(c.label || '')
     : [c.label ? shortEp(c.label) : null, c.minutesLeft ? c.minutesLeft + ' min left' : null].filter(Boolean).join(' · ');
   const play = () => openPlayer(nav, session, playItem(c.title, c));
+  const episode = c.label ? ' ' + shortEp(c.label) : '';
+  // OK asks what to do (the remote's Play key still plays at once).
+  const ask = () =>
+    nav.push(
+      choiceScreen({
+        title: c.title,
+        message: c.episodeTitle || undefined,
+        choices: [
+          { label: (c.resume && !c.upNext ? 'Resume' : 'Play') + episode, onPick: play },
+          { label: 'Go to title', onPick: () => nav.push(titleScreen(session, c.mediaId)) },
+          { label: 'Remove from Continue watching', danger: true, onPick: () => actions.run(nav, session, 'continue:' + c.mediaId, () => session.send('DELETE', '/api/continue/' + c.mediaId)) },
+        ],
+      }),
+    );
   return {
     key: c.kind + c.id,
     title: c.title,
     sub: sub,
     image: sized(c.still || c.backdrop || c.poster, c.still ? 'w300' : 'w780'),
     progress: !c.upNext && c.duration > 0 ? c.position / c.duration : undefined,
-    onSelect: play,
+    onSelect: ask,
     onPlay: play,
   };
 }
@@ -103,9 +122,14 @@ function Banner({ hero, session }: { hero: HeroData; session: Session }) {
 }
 
 /** Home: a banner, then Continue watching, Recently added and one row per library. */
-export function Home({ session }: { session: Session }) {
+export function Home({ session, actions }: { session: Session; actions?: ActionState }) {
   const nav = useNav();
-  const { data, error, retry } = useLoad<HomeData>(session, '/api/home');
+  const own = useRef<ActionState | null>(null);
+  if (!own.current) own.current = actions || new ActionState();
+  const act = own.current;
+  const { data, error, retry, reload } = usePoll<HomeData>(session, '/api/home', () => 0);
+  useActionState(act, reload);
+  const failed = Object.keys(act.errors).map((k) => act.errors[k]);
   const content = useRef<HTMLDivElement>(null);
   useFocusWhenReady(content, !!data || !!error);
 
@@ -120,8 +144,13 @@ export function Home({ session }: { session: Session }) {
         {error && <LoadError message={error} onRetry={retry} />}
         {!data && !error && <p class="loading">Loading…</p>}
         {empty && <p class="loading">Nothing to watch yet. Add titles from the Foxbloom website.</p>}
+        {failed.map((e, i) => (
+          <p key={i} class="error">
+            {e}
+          </p>
+        ))}
         {hero && <Banner hero={hero} session={session} />}
-        {data && data.continue.length > 0 && <PosterRow rowId="continue" title="Continue watching" wide tiles={data.continue.map((c) => continueTile(nav, session, c))} />}
+        {data && data.continue.length > 0 && <PosterRow rowId="continue" title="Continue watching" wide tiles={data.continue.map((c) => continueTile(nav, session, act, c))} />}
         {data && data.recent.length > 0 && <PosterRow rowId="recent" title="Recently added" tiles={data.recent.map((t) => posterTile(nav, session, t))} />}
         {data &&
           TYPES.map((type) =>

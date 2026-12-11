@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { formatSize, timeAgo, timeLeft } from './time';
+
+describe('time helpers', () => {
+  const now = Date.UTC(2026, 11, 11, 12, 0, 0);
+  const ago = (s: number) => new Date(now - s * 1000).toISOString();
+  it('timeAgo spells the units out', () => {
+    expect(timeAgo(ago(20), now)).toBe('just now');
+    expect(timeAgo(ago(300), now)).toBe('5 min ago');
+    expect(timeAgo(ago(7200), now)).toBe('2 h ago');
+    expect(timeAgo(ago(3 * 86400), now)).toBe('3 d ago');
+  });
+  it('timeLeft', () => {
+    expect(timeLeft(30)).toBe('30 s');
+    expect(timeLeft(720)).toBe('12 min');
+    expect(timeLeft(7500)).toBe('2 h 5 min');
+    expect(timeLeft(7200)).toBe('2 h');
+    expect(timeLeft(86400)).toBe('1 day');
+    expect(timeLeft(3 * 86400)).toBe('3 days');
+  });
+  it('formatSize', () => {
+    expect(formatSize(null)).toBe('—');
+    expect(formatSize(700 * 1024 * 1024)).toBe('700 MB');
+    expect(formatSize(1.5 * 1024 * 1024 * 1024)).toBe('1.50 GB');
+  });
+});

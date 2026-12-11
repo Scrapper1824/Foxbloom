@@ -55,4 +55,25 @@ describe('ListRow', () => {
     expect(f[0].getAttribute('data-key')).toBe('hist:1');
     expect(host.querySelector('.badge')).toBeNull();
   });
+
+  it('shows a poster (or the first letter), a note after the badge and an error line', () => {
+    mount(<ListRow id={1} focusKey="r:1" title="Zed" image={null} badge={{ text: 'Approved', tone: 'ok' }} badgeNote="by bob" error="No can do" actions={[]} />);
+    expect(host.querySelector('.list-row-poster')!.textContent).toBe('Z');
+    expect(host.querySelector('.list-row-note')!.textContent).toBe('by bob');
+    expect(host.querySelector('.list-row-error')!.textContent).toBe('No can do');
+    mount(<ListRow id={2} focusKey="r:2" title="Pic" image="https://x.test/p.jpg" actions={[]} />);
+    expect(host.querySelector('.list-row-poster img')!.getAttribute('src')).toBe('https://x.test/p.jpg');
+  });
+
+  it('onOpen makes the body focusable (keyed focusKey) next to the action buttons', () => {
+    const opened: string[] = [];
+    mount(<ListRow id={3} focusKey="r:3" title="Open" onOpen={() => opened.push('open')} actions={[{ key: 'a', label: 'A', onPick: () => {} }]} />);
+    const keys = Array.prototype.slice.call(host.querySelectorAll('[data-focusable]')).map((e: Element) => e.getAttribute('data-key'));
+    expect(keys).toEqual(['r:3', 'r:3:a']);
+    (host.querySelector('[data-key="r:3"]') as HTMLElement).click();
+    expect(opened).toEqual(['open']);
+    mount(<ListRow id={4} focusKey="r:4" title="Plain" onOpen={() => opened.push('plain')} actions={[]} />);
+    (host.querySelector('[data-key="r:4"]') as HTMLElement).click();
+    expect(opened).toEqual(['open', 'plain']);
+  });
 });

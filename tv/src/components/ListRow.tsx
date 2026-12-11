@@ -8,28 +8,54 @@ export interface RowAction {
   disabled?: boolean;
 }
 
+export interface ListRowProps {
+  id: string | number;
+  focusKey: string;
+  title: string;
+  sub?: string;
+  badge?: { text: string; tone: BadgeTone };
+  /** Small muted text after the badge ("by bob"). */
+  badgeNote?: string;
+  /** A poster at the left: its address, or null for the first letter of the title; omitted for no poster. */
+  image?: string | null;
+  /** A red line under the sub line (a failed action's message). */
+  error?: string;
+  /** OK on the row's body. A row with action buttons gets a focusable body only when this is given. */
+  onOpen?: () => void;
+  actions: RowAction[];
+}
+
 /** A list row in the section look: title, a muted line under it, an optional status badge, and its actions as buttons on the right. */
-export function ListRow({ id, focusKey, title, sub, badge, actions }: { id: string | number; focusKey: string; title: string; sub?: string; badge?: { text: string; tone: BadgeTone }; actions: RowAction[] }) {
+export function ListRow({ id, focusKey, title, sub, badge, badgeNote, image, error, onOpen, actions }: ListRowProps) {
   const body = (
     <>
+      {image !== undefined && <span class="list-row-poster">{image ? <img src={image} alt="" /> : <span>{title.slice(0, 1)}</span>}</span>}
       <span class="list-row-main">
         <span class="list-row-title">{title}</span>
         {sub && <span class="list-row-sub">{sub}</span>}
+        {error && <span class="list-row-error">{error}</span>}
       </span>
       {badge && <span class={'badge ' + badge.tone}>{badge.text}</span>}
+      {badgeNote && <span class="list-row-note">{badgeNote}</span>}
     </>
   );
   if (!actions.length) {
     // Nothing to press, but the row can hold the focus, so a long list can be scrolled with the arrows.
     return (
-      <button data-focusable data-key={focusKey} data-row={id} class="list-row list-row-body">
+      <button data-focusable data-key={focusKey} data-row={id} class="list-row list-row-body" onClick={onOpen}>
         {body}
       </button>
     );
   }
   return (
     <div data-row={id} class="list-row">
-      {body}
+      {onOpen ? (
+        <button data-focusable data-key={focusKey} class="list-row-open" onClick={onOpen}>
+          {body}
+        </button>
+      ) : (
+        <span class="list-row-open">{body}</span>
+      )}
       <span class="list-row-actions">
         {actions.map((a) => (
           <button

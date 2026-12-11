@@ -165,3 +165,46 @@ export interface StartResult {
   /** Present for bearer (TV) requests: goes in the video and subtitle URLs as `st`. */
   streamToken?: string;
 }
+
+/** /api/requests: one title a person asked for. */
+export interface MediaRequest {
+  id: number;
+  username: string;
+  type: MediaType;
+  title: string;
+  year: number | null;
+  poster: string | null;
+  seasons: number[] | null;
+  status: 'pending' | 'approved' | 'denied';
+  mediaId: number | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+/** /api/queue: a download (live from qBittorrent while downloading). */
+export interface Download {
+  id: number;
+  media_id: number;
+  media_title?: string;
+  release_title: string;
+  size: number | null;
+  state: 'queued' | 'downloading' | 'importing' | 'imported' | 'failed';
+  progress: number;
+  error: string | null;
+  save_path: string;
+  select_files: number;
+  created_at: string;
+  speed?: number | null;
+  eta?: number | null;
+}
+
+/** /api/history: one thing that happened. */
+export interface HistoryItem {
+  id: number;
+  media_id: number | null;
+  media_title: string | null;
+  event: string;
+  message: string;
+  created_at: string;
+}

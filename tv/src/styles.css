@@ -304,3 +304,11 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .request-ok { margin: 16px 0 24px; font-size: 32px; }
 .request-actions { display: flex; margin-top: 16px; }
 .request-actions > * + * { margin-left: 24px; }
+
+/* Watchlist and its status picker. */
+.wl-bar { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 12px; }
+.wl-note { margin: 16px 0; }
+.wl-choices { display: flex; flex-wrap: wrap; }
+.wl-choices > .btn { margin: 0 16px 16px 0; }
+.btn.on { background: var(--accent-soft); color: var(--accent-2); }
+.btn.on.focused { background: var(--accent); color: var(--accent-ink); }

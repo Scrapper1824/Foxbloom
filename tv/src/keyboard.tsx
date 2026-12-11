@@ -5,7 +5,7 @@ const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm.-_'];
 const EXTRA = [':', '/', '@'];
 
 /** An on-screen keyboard driven by the arrows and OK; letters, digits and the symbols an address or username needs. */
-export function Keyboard({ onType, onBackspace, onDone, doneLabel }: { onType: (c: string) => void; onBackspace: () => void; onDone: () => void; doneLabel?: string }) {
+export function Keyboard({ onType, onBackspace, onDone, doneLabel, extra }: { onType: (c: string) => void; onBackspace: () => void; onDone: () => void; doneLabel?: string; /** The symbol keys beside Shift (default : / @); the folder-path screen adds a backslash. */ extra?: string[] }) {
   const [shift, setShift] = useState(false);
   const type = (c: string) => {
     onType(shift ? c.toUpperCase() : c);
@@ -26,7 +26,7 @@ export function Keyboard({ onType, onBackspace, onDone, doneLabel }: { onType: (
         <button data-focusable class={'key wide' + (shift ? ' on' : '')} onClick={() => setShift(!shift)}>
           Shift
         </button>
-        {EXTRA.map((c) => (
+        {(extra || EXTRA).map((c) => (
           <button key={c} data-focusable class="key" onClick={() => onType(c)}>
             {c}
           </button>

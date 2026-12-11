@@ -239,3 +239,38 @@ export interface Release {
   covers: number[];
   parsed: { resolution: string | null; audio: 'sub' | 'dub' | 'dual'; source: string | null; group: string | null };
 }
+
+/** The server's settings (admins get all of it, secrets as "********"), copied from web/src/api.ts. */
+export interface Settings {
+  tmdbApiKey: string;
+  omdbApiKey: string;
+  prowlarrUrl: string;
+  prowlarrApiKey: string;
+  qbitUrl: string;
+  qbitUsername: string;
+  qbitPassword: string;
+  qbitCategory: string;
+  moviesRoots: string[];
+  showsRoots: string[];
+  animeRoots: string[];
+  minFreeSpaceGb: number;
+  libraryScanHours: number;
+  preferredResolution: string;
+  allow4k: boolean;
+  minSeeders: number;
+  maxMovieSizeGb: number;
+  maxEpisodeSizeGb: number;
+  monitorIntervalMinutes: number;
+  researchIntervalHours: number;
+  defaultAnimeAudio: 'sub' | 'dub';
+  simklClientId: string;
+  simklClientSecret: string;
+  anilistClientId: string;
+  ffmpegPath: string;
+  hwAccel: 'auto' | 'amf' | 'nvenc' | 'qsv' | 'none';
+  remoteMaxBitrateMbps: number;
+  maxTranscodes: number;
+  introDetection: boolean;
+  trickplay: boolean;
+  autoCheckUpdates: boolean;
+}

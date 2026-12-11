@@ -47,8 +47,13 @@ const OWN_SEEK_MS = 2500;
 const NOTE_MS = 5000;
 /** A paused party video this far (s) from the party's position is moved to it (a TV jump is slow, so not for small gaps). */
 const PARTY_PAUSED_TOLERANCE = 2;
-/** After our own jump, drift is not judged again for this long (ms). */
+/** After our own jump, drift is not judged again for this long (ms); it doubles (up to the max) while jumps keep missing. */
 const PARTY_SETTLE_MS = 3000;
+const PARTY_SETTLE_MAX_MS = 12000;
+/** A TV's jump lands this late (s, at most) and so aims that far ahead the next time. */
+const PARTY_LAG_MAX = 5;
+/** A stall that began after our own jump is the jump's rebuffer, and is not reported for this long (ms). */
+const PARTY_JUMP_STALL_MS = 5000;
 /** How often the party's position and the video are compared (ms). */
 const PARTY_TICK_MS = 500;
 const QUALITY_LABEL: Record<Quality, string> = { auto: 'Auto', original: 'Original', '1080': '1080p', '720': '720p', '480': '480p' };
@@ -232,7 +237,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   const [scrub, setScrub] = useState<number | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const timers = useRef({ hide: 0, scrub: 0 });
+  const timers = useRef({ hide: 0, scrub: 0, release: 0 });
   const lastKey = useRef<{ key: Key | null; at: number }>({ key: null, at: 0 });
 
   const uid = session.profile.userId;
@@ -284,6 +289,18 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
     stalls: [] as number[],
     playOnReady: !!(party && party.playOnReady),
     sentSeek: false,
+    /** How far (s) behind a jump of ours lands once it has settled: the next jump aims that far ahead. */
+    lag: 0,
+    /** How long (ms) to leave the video alone after a jump of ours: longer while jumps keep missing. */
+    settleMs: PARTY_SETTLE_MS,
+    /** Jumps in a row that did not bring the video within a second of the party. */
+    missed: 0,
+    /** The last jump of ours, until it has been measured (only a jump that went on playing says how late it lands). */
+    jump: null as { running: boolean } | null,
+    /** When the current buffering began (0 when not buffering). */
+    bufSince: 0,
+    /** A restart of an ended stream has been asked for and the phase has not changed yet. */
+    restarting: false,
   }).current;
 
   const send = (cmd: ClientCommand): boolean => {
@@ -310,22 +327,45 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
     },
   };
 
+  /** Where the party is now (s). */
+  const partyPosition = (p: PartyBinding) => (p.state.playing ? expectedPosition(p.state, p.clock.now()) : p.state.position);
+  /** The party is at the end of this video (a second or less from it). */
+  const partyAtEnd = (p: PartyBinding) => partyPosition(p) >= duration - 1;
+  /** Where the video is right now, from the player itself (the number the screen shows is up to 250 ms old, and frozen while paused). */
+  const liveTime = (b: Playback) => b.liveTime();
+  /**
+   * Our own jump to where the party is (`want`). A playing video lands late and then plays on, so it aims `lag` seconds ahead;
+   * `running` says whether the video plays on straight after.
+   */
+  const jumpTo = (b: Playback, want: number, running: boolean) => {
+    const end = Math.max(0, duration - 0.5);
+    pr.lastSeek = Date.now();
+    pr.jump = { running: running };
+    b.seek(Math.min(end, want + (running ? pr.lag : 0)));
+  };
+  /** The video ended while the party plays on earlier in it: starts the stream again where the party is. */
+  const resumeEnded = (p: PartyBinding, b: Playback) => {
+    if (pr.restarting || partyAtEnd(p)) return;
+    pr.restarting = true;
+    setCountdown(null);
+    b.restartAt(Math.min(partyPosition(p), Math.max(0, duration - 0.5)), false);
+  };
+
   /** Makes the video match the party's state: play or pause, and the position when it's off by more than a jump is worth. */
   const applyParty = () => {
     const p = partyRef.current;
     const b = pbRef.current;
-    if (!p || b.phase !== 'playing') return;
+    if (!p) return;
     if (p.title.kind !== info.kind || p.title.id !== info.id) return; // the next title: the party screen swaps the player
+    if (b.phase === 'ended') return resumeEnded(p, b);
+    if (b.phase !== 'playing') return;
     window.clearTimeout(pr.playTimer);
     const s = p.state;
     const now = p.clock.now();
     const end = Math.max(0, duration - 0.5);
-    const jump = (to: number) => {
-      pr.lastSeek = Date.now();
-      b.seek(to);
-    };
+    const at = liveTime(b);
     if (!s.playing) {
-      if (Math.abs(b.time - Math.min(s.position, end)) > PARTY_PAUSED_TOLERANCE) jump(Math.min(s.position, end));
+      if (Math.abs(at - Math.min(s.position, end)) > PARTY_PAUSED_TOLERANCE) jumpTo(b, Math.min(s.position, end), false);
       if (b.playing) b.pause();
       return;
     }
@@ -334,7 +374,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
     const delay = s.at - now;
     const aim = delay > 0 ? s.position : target;
     // Just after a jump of ours the position is not judged again (the tick keeps a playing video in step).
-    if (Math.abs(b.time - aim) > 1 && (!b.playing || Date.now() - pr.lastSeek > PARTY_SETTLE_MS)) jump(aim);
+    if (Math.abs(at - aim) > 1 && (!b.playing || Date.now() - pr.lastSeek > pr.settleMs)) jumpTo(b, aim, delay <= 0);
     if (delay > 0) {
       // Everyone starts on the same server instant.
       if (b.playing) b.pause();
@@ -349,10 +389,13 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
     const at = Date.now();
     if (b.buffering) {
       pr.readySince = 0;
-      // Out of data while playing for over 300 ms, and over a second after our own jump: hold the party.
+      if (!pr.bufSince) pr.bufSince = at;
+      // Out of data while playing for over 300 ms: hold the party. Not for the rebuffer of a jump of ours (a TV's jump lands
+      // seconds late): that is excused until it ends, or for 5 s. Buffering that was already going on when we jumped is not.
+      const ownJump = pr.lastSeek > 0 && at - pr.lastSeek <= PARTY_JUMP_STALL_MS && (pr.bufSince >= pr.lastSeek || at - pr.lastSeek <= 1000);
       if (!pr.needReady && !pr.bufferingSent && p.state.playing && b.playing) {
         if (!pr.stallSince) pr.stallSince = at;
-        if (at - pr.stallSince > 300 && at - pr.lastSeek > 1000 && p.send({ t: 'buffering', on: true })) {
+        if (at - pr.stallSince > 300 && !ownJump && p.send({ t: 'buffering', on: true })) {
           pr.bufferingSent = true;
           pr.needReady = true;
           pr.stalls = recordStall(pr.stalls, at);
@@ -360,6 +403,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
       }
       return;
     }
+    pr.bufSince = 0;
     pr.stallSince = 0;
     if (!pr.needReady) return;
     if (!pr.readySince) pr.readySince = at;
@@ -377,29 +421,55 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   const partyTick = () => {
     const p = partyRef.current;
     const b = pbRef.current;
-    if (!p || b.phase !== 'playing') return;
+    if (!p) return;
+    if (b.phase === 'ended') {
+      if (p.title.kind === info.kind && p.title.id === info.id) resumeEnded(p, b);
+      return;
+    }
+    if (b.phase !== 'playing') return;
     checkReady(p, b);
     const s = p.state;
-    const settled = Date.now() - pr.lastSeek > PARTY_SETTLE_MS;
+    const settled = Date.now() - pr.lastSeek > pr.settleMs;
+    const at = liveTime(b);
     if (!s.playing) {
-      if (b.playing || (settled && Math.abs(b.time - s.position) > PARTY_PAUSED_TOLERANCE)) applyParty();
+      pr.jump = null;
+      if (b.playing || (settled && Math.abs(at - s.position) > PARTY_PAUSED_TOLERANCE)) applyParty();
       return;
     }
     const now = p.clock.now();
-    if (now < s.at) return; // a scheduled start hasn't come yet
+    if (now < s.at) {
+      pr.jump = null;
+      return; // a scheduled start hasn't come yet
+    }
     const expected = expectedPosition(s, now);
     if (expected >= duration - 0.5) return;
     if (!b.playing) {
+      pr.jump = null;
       if (settled || !pr.lastSeek) applyParty();
       return;
     }
     // Not while loading or just after a jump of ours: another jump would only add to the wait.
     if (b.buffering || !settled) return;
-    const c = correction(b.time, expected, 1);
-    if (c.kind === 'jump') {
-      pr.lastSeek = Date.now();
-      b.seek(c.to);
+    // The last jump has settled: how far behind did it land? The next jump aims that far ahead (a TV's jump lands seconds late,
+    // and chasing it with plain jumps never ends). Jumps that keep missing make the wait before the next one longer.
+    if (pr.jump) {
+      if (pr.jump.running) {
+        const behind = expected - at;
+        pr.lag = Math.min(PARTY_LAG_MAX, Math.max(0, pr.lag + behind));
+        if (Math.abs(behind) > 1) {
+          pr.missed++;
+          if (pr.missed >= 2) pr.settleMs = Math.min(PARTY_SETTLE_MAX_MS, pr.settleMs * 2);
+        } else {
+          pr.missed = 0;
+          pr.settleMs = PARTY_SETTLE_MS;
+        }
+      }
+      pr.jump = null;
+      // Missed twice or more: the wait before the next jump is longer now, counted from the last jump.
+      if (Date.now() - pr.lastSeek <= pr.settleMs) return;
     }
+    const c = correction(at, expected, 1);
+    if (c.kind === 'jump') jumpTo(b, c.to, true);
   };
   const tickRef = useRef(partyTick);
   tickRef.current = partyTick;
@@ -423,6 +493,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   }, [party && party.state, pb.phase]);
   // A restarted stream tells the party again when it can play.
   useEffect(() => {
+    if (pb.phase !== 'ended') pr.restarting = false;
     if (party && pb.phase === 'starting') {
       pr.needReady = true;
       pr.readySince = 0;
@@ -476,6 +547,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
       html.classList.remove('video-on');
       window.clearTimeout(timers.current.hide);
       window.clearTimeout(timers.current.scrub);
+      window.clearTimeout(timers.current.release);
     };
   }, []);
 
@@ -503,13 +575,16 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   }, [note]);
 
   // "Up next" when an episode ends, counting down to playing it.
+  // In a party only when the party is at the end too: if it plays on earlier in the video, the stream restarts there instead.
   useEffect(() => {
-    if (pb.phase === 'ended' && info.next) setCountdown(COUNTDOWN);
+    if (pb.phase === 'ended' && info.next && (!party || partyAtEnd(party))) setCountdown(COUNTDOWN);
   }, [pb.phase]);
   useEffect(() => {
     if (countdown === null) return;
     if (countdown <= 0) {
-      goNext();
+      // The party moves on to the next title only from its own end, and while it plays.
+      if (party && !(party.state.playing && partyAtEnd(party))) setCountdown(null);
+      else goNext();
       return;
     }
     const id = window.setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
@@ -557,11 +632,12 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
     const to = Math.min(Math.max(0, from + d), Math.max(0, duration - 0.5));
     setScrub(to);
     window.clearTimeout(timers.current.scrub);
+    window.clearTimeout(timers.current.release);
     timers.current.scrub = window.setTimeout(() => {
       act.seek(to);
       // In a party the bar stays on the chosen time until the party answers (or a few seconds pass).
       if (!partyRef.current) setScrub(null);
-      else window.setTimeout(() => setScrub((s) => (s === to ? null : s)), PARTY_SETTLE_MS);
+      else timers.current.release = window.setTimeout(() => setScrub((s) => (s === to ? null : s)), PARTY_SETTLE_MS);
     }, SEEK_SETTLE_MS);
   };
 

@@ -90,7 +90,14 @@ class FakePlayer implements TvPlayer {
     return [];
   }
   setAudio() {}
-  onEnded() {}
+  private endedCb: () => void = () => {};
+  onEnded(cb: () => void) {
+    this.endedCb = cb;
+  }
+  /** The video reaches its end. */
+  end() {
+    this.endedCb();
+  }
   onError() {}
   onBuffering(cb: (on: boolean) => void) {
     this.buf = cb;
@@ -103,11 +110,43 @@ class FakePlayer implements TvPlayer {
   }
 }
 
+/** A TV whose jumps land late: the video sits at the new place, buffering, for `lateMs` before it plays on. */
+class LatePlayer extends FakePlayer {
+  lateMs = 2000;
+  /** Instead of lateMs: every jump lands this many seconds before where it was asked to (a TV that is off by a fixed amount). */
+  shortBy = 0;
+  seekAt: number[] = [];
+  private frozenUntil = 0;
+  constructor() {
+    super();
+    setInterval(() => {
+      if (this.playing && Date.now() >= this.frozenUntil) this.t += 0.1;
+    }, 100);
+  }
+  seek(s: number) {
+    this.seeks.push(s);
+    this.seekAt.push(Date.now());
+    if (this.shortBy) {
+      this.t = s - this.shortBy;
+    } else {
+      this.t = s;
+      this.frozenUntil = Date.now() + this.lateMs;
+      this.buffer(true);
+      setTimeout(() => this.buffer(false), this.lateMs);
+    }
+    return Promise.resolve(true);
+  }
+}
+
 const FAKED = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] as const;
 const wait = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
+/** Like wait, in small steps: inside one act the screen is only redrawn at the end, and these tests need it redrawn as time passes. */
+const run = async (ms: number) => {
+  for (let i = 0; i < ms / 250; i++) await wait(250);
+};
 async function settle(): Promise<void> {
   for (let i = 0; i < 4; i++) {
     await act(async () => {
@@ -279,8 +318,75 @@ describe('watch party in the player', () => {
     player.t = 60;
     await wait(1000);
     expect(player.seeks.length).toBe(1);
-    expect(player.seeks[0]).toBeGreaterThan(1.5);
+    expect(player.seeks[0]).toBeGreaterThan(1);
     expect(player.seeks[0]).toBeLessThan(3.5);
+  });
+
+  describe('a TV whose jumps land late', () => {
+    const late = () => {
+      const l = new LatePlayer();
+      player = l;
+      return l;
+    };
+    const bufferingOn = (s: FakeSocket) => s.commands().filter((c) => c.t === 'buffering' && c.on === true);
+
+    it('is not reported as stalled for the rebuffer of its own jump, aims ahead by how late it landed, and is in line after the second jump', async () => {
+      const l = late();
+      await mount();
+      const s = await connect();
+      await push(stateMsg(true, 0));
+      const started = Date.now();
+      l.t = 60; // far off: the first jump
+      await run(8000);
+      expect(l.seeks.length).toBe(2);
+      // The second jump aimed about 2 s ahead of where the party was at that moment.
+      const at2 = (l.seekAt[1] - started) / 1000;
+      expect(l.seeks[1]).toBeGreaterThan(at2 + 1.5);
+      expect(l.seeks[1]).toBeLessThan(at2 + 2.8);
+      // Now in line with the party (it started at 0 when the push came), and the party was never held up for the jump.
+      const expectedNow = (Date.now() - started) / 1000;
+      expect(Math.abs(l.t - expectedNow)).toBeLessThan(1);
+      expect(bufferingOn(s)).toEqual([]);
+      // And no third jump.
+      await run(8000);
+      expect(l.seeks.length).toBe(2);
+    });
+
+    it('a stall that goes on for over 5 s after our own jump is still reported', async () => {
+      const l = late();
+      l.lateMs = 9000;
+      await mount();
+      const s = await connect();
+      await push(stateMsg(true, 0));
+      l.t = 60;
+      await run(7000);
+      expect(bufferingOn(s).length).toBe(1);
+    });
+
+    it('waits longer before the next jump when two jumps in a row did not bring it in line', async () => {
+      const l = late();
+      l.shortBy = 6.3; // more than the 5 s it can aim ahead: it never gets there
+      await mount();
+      await connect();
+      await push(stateMsg(true, 0));
+      l.t = 60;
+      await run(40000);
+      const gaps = l.seekAt.slice(1).map((x, i) => x - l.seekAt[i]);
+      expect(gaps.length).toBeGreaterThanOrEqual(3);
+      expect(gaps[0]).toBeLessThan(4500); // the normal 3 s settle
+      expect(gaps[1]).toBeGreaterThanOrEqual(6000); // two misses: the settle doubles
+      expect(gaps[2]).toBeGreaterThanOrEqual(12000); // and again, up to 12 s
+      expect(gaps[2]).toBeLessThan(13500);
+    });
+  });
+
+  it('judges a paused video by the player\'s own clock, not the last number it showed', async () => {
+    await mount();
+    await connect(false, 100);
+    expect(player.seeks).toEqual([]);
+    player.t = 250; // the TV moved by itself while paused (no clock update is shown while paused)
+    await wait(3600);
+    expect(player.seeks).toEqual([100]);
   });
 
   it('a seek pushed while playing moves a playing TV at once and waits for the party\'s start instant', async () => {
@@ -349,6 +455,82 @@ describe('watch party in the player', () => {
     await push(stateMsg(true, 0));
     await wait(2000);
     expect(player.seeks).not.toContain(30);
+  });
+
+  describe('when the video ends', () => {
+    const next = { id: 6, label: 'S01E02' };
+    const nexts = (s: FakeSocket) => s.commands().filter((c) => c.t === 'next');
+    const starts = () => net.requests.filter((r) => r.method === 'POST' && r.path === '/api/play/movie/5/start');
+
+    it('while the party is still earlier in it, no Up next countdown: the stream restarts at the party\'s position', async () => {
+      await mount({}, {}, { ...movie, next });
+      const s = await connect();
+      await push(stateMsg(true, 100));
+      expect(starts().length).toBe(1);
+      await act(async () => player.end());
+      await settle();
+      await run(600);
+      expect(host.textContent).not.toContain('Up next');
+      expect(starts().length).toBe(2);
+      expect(starts()[1].body).toMatchObject({ startAt: expect.any(Number) });
+      const at = (starts()[1].body as { startAt: number }).startAt;
+      expect(at).toBeGreaterThan(99);
+      expect(at).toBeLessThan(110);
+      await run(12000);
+      expect(nexts(s)).toEqual([]);
+      expect(player.playing).toBe(true); // and it plays on with the party
+    });
+
+    it('when the party is at the end too, counts down and then asks the party for the next title', async () => {
+      await mount({}, {}, { ...movie, next });
+      const s = await connect();
+      await push(stateMsg(true, 1199.5));
+      await act(async () => player.end());
+      await settle();
+      expect(host.textContent).toContain('Up next');
+      expect(starts().length).toBe(1);
+      await run(10500);
+      expect(nexts(s)).toEqual([{ t: 'next', from: 5 }]);
+    });
+
+    it('does not ask for the next title when the party is paused', async () => {
+      await mount({}, {}, { ...movie, next });
+      const s = await connect();
+      await push(stateMsg(false, 1199.5));
+      await act(async () => player.end());
+      await settle();
+      await run(12000);
+      expect(nexts(s)).toEqual([]);
+    });
+  });
+
+  it('a held bar is let go of at most once, and not after the screen has gone', async () => {
+    await mount();
+    await connect(false, 100);
+    press(KEYS.right);
+    await wait(700); // the seek is sent; the bar is held at 1:50 until the party answers or 3 s pass
+    const timeouts: number[] = [];
+    const real = window.setTimeout;
+    const cleared: unknown[] = [];
+    const realClear = window.clearTimeout;
+    vi.spyOn(window, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+      const id = real(fn, ms) as unknown as number;
+      if (ms === 3000) timeouts.push(id);
+      return id;
+    }) as typeof setTimeout);
+    vi.spyOn(window, 'clearTimeout').mockImplementation(((id?: number) => {
+      cleared.push(id);
+      return realClear(id);
+    }) as typeof clearTimeout);
+    press(KEYS.right);
+    await wait(700);
+    const release = timeouts[timeouts.length - 1];
+    expect(release).toBeDefined();
+    act(() => {
+      render(null, host);
+    });
+    expect(cleared).toContain(release);
+    vi.restoreAllMocks();
   });
 
   it('a party that ends says so, and Back leaves the screen', async () => {

@@ -25,6 +25,8 @@ export interface Playback {
   playing: boolean;
   buffering: boolean;
   time: number;
+  /** Where the video is right now, read from the player (`time` is only refreshed every 250 ms, and not while paused). */
+  liveTime(): number;
   duration: number;
   audio: number | null;
   quality: Quality;
@@ -36,6 +38,8 @@ export interface Playback {
   pause(): void;
   toggle(): void;
   seek(t: number): void;
+  /** Starts the stream again at `t` (a watch party whose video ended while the party played on). */
+  restartAt(t: number, play: boolean): void;
   chooseAudio(order: number): void;
   /** Restarts the stream from here at that quality, and remembers it for this person. */
   chooseQuality(q: Quality): void;
@@ -256,6 +260,7 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
     playing: st.playing,
     buffering: st.buffering,
     time: time,
+    liveTime: now,
     duration: duration,
     audio: audio,
     quality: quality,
@@ -298,6 +303,9 @@ export function usePlayback(session: Session, info: PlayInfo, makePlayer: () => 
         setSeekRefused(Date.now());
       });
       window.setTimeout(check, SEEK_CHECK_MS * 3); // in case the TV never answers the seek at all
+    },
+    restartAt(t: number, play: boolean) {
+      start(Math.min(Math.max(0, t), Math.max(0, duration - 0.5)), audio, play);
     },
     chooseAudio(order: number) {
       if (order === audio) return;

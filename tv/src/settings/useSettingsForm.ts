@@ -9,6 +9,32 @@ import { profilesScreen } from '../screens/Profiles';
 import { loadErrorText } from '../screens/useLoad';
 import type { Session } from '../session';
 import type { Settings } from '../types';
+import { ActionState } from '../screens/actionState';
+
+/** What a Test (a connection check) said; `loading` while it runs. */
+export interface TestResult {
+  loading: boolean;
+  ok: boolean;
+  message: string;
+}
+
+/** The free space of one library folder, as /api/system/folders sends it. */
+export interface FolderSpace {
+  path: string;
+  exists: boolean;
+  freeBytes: number | null;
+  totalBytes: number | null;
+}
+export type FolderSpaces = Record<'moviesRoots' | 'showsRoots' | 'animeRoots', FolderSpace[]>;
+
+/** The settings a service's test reads: changing one of them makes an earlier answer stale. */
+const TEST_KEYS: Record<string, Array<keyof Settings>> = {
+  tmdb: ['tmdbApiKey'],
+  omdb: ['omdbApiKey'],
+  prowlarr: ['prowlarrUrl', 'prowlarrApiKey'],
+  qbittorrent: ['qbitUrl', 'qbitUsername', 'qbitPassword'],
+  ffmpeg: ['ffmpegPath', 'hwAccel'],
+};
 
 const clone = (s: Settings): Settings => JSON.parse(JSON.stringify(s));
 
@@ -28,6 +54,18 @@ export class SettingsStore {
   /** Goes up with every change, so a component that mounted late can tell it missed one. */
   version = 0;
   private listeners: Array<() => void> = [];
+  /** The section showing on the right, and that the person just chose it (so the focus goes into its page). */
+  section = 'overview';
+  enter = false;
+  /** What each section's buttons are doing (Scan now, Check now, GPU test), kept here so it outlives the PIN screen. */
+  actions = new ActionState();
+  /** Test results by service (tmdb, omdb, prowlarr, qbittorrent, ffmpeg), for the Test buttons and the Overview. */
+  results: Record<string, TestResult> = {};
+  /** Free space of the library folders; null until asked. */
+  folders: FolderSpaces | null = null;
+  foldersLoading = false;
+  /** Asking failed (not asked again until something is saved). */
+  foldersFailed = false;
 
   subscribe(f: () => void): () => void {
     this.listeners.push(f);
@@ -71,13 +109,60 @@ export class SettingsStore {
   set(patch: Partial<Settings>): void {
     if (!this.form) return;
     this.form = { ...this.form, ...patch };
+    // An earlier test no longer says anything about what was typed since.
+    for (const svc of Object.keys(TEST_KEYS)) {
+      if (TEST_KEYS[svc].some((k) => k in patch)) delete this.results[svc];
+    }
     this.changed();
+  }
+
+  /** Asks the server whether a service works with the settings as they are on screen (changes nothing, so no PIN). */
+  runTest(session: Session, service: string): void {
+    if (!this.form) return;
+    const mine: TestResult = { loading: true, ok: false, message: '' };
+    this.results[service] = mine;
+    this.changed();
+    const done = (ok: boolean, message: string) => {
+      if (this.results[service] !== mine) return; // an edit made this answer stale
+      this.results[service] = { loading: false, ok: ok, message: message };
+      this.changed();
+    };
+    session.send<{ ok: boolean; message: string }>('POST', '/api/settings/test/' + service, this.form).then(
+      (r) => done(!!(r && r.ok), r && r.message ? r.message : ''),
+      (e) => done(false, loadErrorText(e)),
+    );
+  }
+  /** Runs the test unless there is already an answer (or one on its way). */
+  ensureTest(session: Session, service: string): void {
+    if (!this.results[service]) this.runTest(session, service);
+  }
+  /** Forgets every test answer (Check again, or the settings were saved or discarded). */
+  forgetTests(): void {
+    this.results = {};
+  }
+
+  ensureFolders(session: Session): void {
+    if (this.folders || this.foldersLoading || this.foldersFailed) return;
+    this.foldersLoading = true;
+    session.get<FolderSpaces>('/api/system/folders').then(
+      (f) => {
+        this.foldersLoading = false;
+        this.folders = f;
+        this.changed();
+      },
+      () => {
+        this.foldersLoading = false;
+        this.foldersFailed = true;
+        this.changed();
+      },
+    );
   }
 
   discard(): void {
     if (!this.saved) return;
     this.form = clone(this.saved);
     this.error = null;
+    this.forgetTests();
     this.changed();
   }
 
@@ -96,6 +181,10 @@ export class SettingsStore {
         } else {
           this.saved = clone(this.form!);
         }
+        // The folders (and what the services say) may be different now.
+        this.forgetTests();
+        this.folders = null;
+        this.foldersFailed = false;
         this.changed();
         if (after) after();
       },

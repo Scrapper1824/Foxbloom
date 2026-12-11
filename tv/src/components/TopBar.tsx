@@ -15,9 +15,10 @@ import { discoverScreen } from '../discover/Discover';
 import { requestsScreen } from '../screens/Requests';
 import { downloadsScreen } from '../screens/Downloads';
 import { historyScreen } from '../screens/History';
-import { DownloadsIcon, HistoryIcon, RequestsIcon } from './icons';
+import { settingsScreen } from '../settings/Settings';
+import { DownloadsIcon, HistoryIcon, RequestsIcon, SettingsIcon } from './icons';
 
-export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'search' | 'requests' | 'downloads' | 'history';
+export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'search' | 'requests' | 'downloads' | 'history' | 'settings';
 
 export const UPDATE_NOTICE = 'A TV app update is ready — run Foxbloom TV Setup on your PC';
 
@@ -44,7 +45,7 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
   const f = session.fetchFn;
   const target = (to: Section): Screen =>
     to === 'library' ? libraryScreen(session) : to === 'watchlist' ? watchlistScreen(session) : to === 'discover' ? discoverScreen(session)
-    : to === 'requests' ? requestsScreen(session) : to === 'downloads' ? downloadsScreen(session) : to === 'history' ? historyScreen(session) : searchScreen(session);
+    : to === 'requests' ? requestsScreen(session) : to === 'downloads' ? downloadsScreen(session) : to === 'history' ? historyScreen(session) : to === 'settings' ? settingsScreen(session) : searchScreen(session);
   const go = (to: Section) => {
     if (to === active) return;
     // Home is the base under the other sections, so Back from them lands on Home.
@@ -79,6 +80,7 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
         {info && (info.role === 'admin' || info.needsApproval) && icon('requests', 'Requests', <RequestsIcon />)}
         {info && icon('downloads', 'Downloads', <DownloadsIcon />)}
         {info && icon('history', 'History', <HistoryIcon />)}
+        {info && icon('settings', 'Settings', <SettingsIcon />)}
         <button data-focusable aria-label="Switch person" class="nav-btn nav-person" onClick={() => nav.reset([profilesScreen(f)])}>
           {info && <ProfileAvatar profile={session.profile} base={info.base} small />}
           <span class="nav-person-name">{session.profile.username}</span>

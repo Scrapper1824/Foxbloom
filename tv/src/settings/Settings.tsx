@@ -8,6 +8,7 @@ import { useFocusWhenReady } from '../screens/useFocus';
 import { LoadError } from '../screens/useLoad';
 import type { Session, SessionInfo } from '../session';
 import { AccountPage } from './Account';
+import { ConnectionsSection } from './Connections';
 import { LibrarySection } from './Library';
 import { Overview } from './Overview';
 import { SaveBar } from './SaveBar';
@@ -151,6 +152,7 @@ function AdminSettings({ session, store }: { session: Session; store: SettingsSt
   else if (!form.form) page = <p class="loading">Loading…</p>;
   else if (meta.id === 'overview') page = <Overview session={session} store={store} go={choose} />;
   else if (meta.id === 'library') page = <LibrarySection session={session} store={store} />;
+  else if (meta.id === 'connections') page = <ConnectionsSection session={session} store={store} />;
   else if (meta.id === 'account') page = <AccountPage session={session} />;
   else page = <p class="note">This page is not on the TV yet. Use the website for now.</p>;
 

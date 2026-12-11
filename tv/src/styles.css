@@ -447,3 +447,8 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .status-detail.bad { color: var(--danger); }
 .add-folder { margin: 4px 0 16px; }
 .scan-line { margin: 8px 0; }
+.test-row { display: flex; align-items: center; margin: 4px 0 12px 28px; }
+.test-row > * + * { margin-left: 24px; }
+.test-result { display: block; flex: 1; min-width: 0; font-size: 26px; line-height: 1.25; }
+.test-result.ok { color: var(--ok); }
+.test-result.bad { color: var(--danger); }

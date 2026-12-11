@@ -1,7 +1,7 @@
 import { Api, OfflineError } from './api';
 import { defaultFetch, pickBase, type FetchFn } from './connection';
 import { loadState, saveState, setAvatar, type Profile } from './profiles';
-import type { Filters, WatchLinks } from './discover/data';
+import type { Filters, Page, WatchLinks } from './discover/data';
 import { emptyFilters } from './discover/data';
 import type { AuthStatus, MediaType } from './types';
 
@@ -27,6 +27,8 @@ export class Session {
   /** Discover's tab and filters, kept so Back from a title finds them again. */
   discoverType: MediaType = 'movie';
   discoverFilters: Record<MediaType, Filters> = { movie: emptyFilters(), show: emptyFilters(), anime: emptyFilters() };
+  /** Result pages already loaded, by the path of page 1: Back from a title finds every page again without asking. */
+  resultPages: Record<string, Page[]> = {};
   private api: Api | null = null;
   private linksP: Promise<WatchLinks | null> | null = null;
   private picking: Promise<void> | null = null;

@@ -93,4 +93,42 @@ describe('ResultGrid', () => {
     await settle();
     expect(host.querySelector('[data-key="g:9"]')!.classList.contains('focused')).toBe(true);
   });
+
+  it('puts the focus back on a tile from a later page after Back, without asking for that page again', async () => {
+    const calls = await mount({ '/api/x?page=1': { items: items(0, 21), nextPage: 2 }, '/api/x?page=2': { items: items(21, 7), nextPage: null } });
+    await focusAt(15);
+    await act(async () => {
+      focusElement(host.querySelector('[data-key="g:25"]') as HTMLElement, host);
+    });
+    const press = (keyCode: number) =>
+      act(async () => {
+        window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode }));
+      });
+    await press(13);
+    await settle();
+    await press(10009);
+    await settle();
+    expect(host.querySelector('[data-key="g:25"]')!.classList.contains('focused')).toBe(true);
+    expect(calls.filter((c) => c === '/api/x?page=2').length).toBe(1);
+  });
+
+  it('shows Loading until auto-loading has finished, then the empty text', async () => {
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+    const r = routeFetch({ '/api/auth/status': {}, '/api/x?page=1': { items: [], nextPage: 2 }, '/api/x?page=2': { items: [], nextPage: null } });
+    let release: () => void = () => {};
+    const gate = new Promise<void>((res) => {
+      release = res;
+    });
+    const fetchFn: typeof r.fetchFn = (url, init) => (url.indexOf('page=2') >= 0 ? gate.then(() => r.fetchFn(url, init)) : r.fetchFn(url, init));
+    const session = new Session(profile, fetchFn);
+    await act(async () => {
+      render(<App initial={{ name: 'g', render: () => <ResultGrid session={session} gridId="g" path={path} empty={EMPTY} /> }} />, host);
+    });
+    await settle();
+    expect(host.textContent).toContain('Loading');
+    expect(host.textContent).not.toContain(EMPTY);
+    release();
+    await settle();
+    expect(host.textContent).toContain(EMPTY);
+  });
 });

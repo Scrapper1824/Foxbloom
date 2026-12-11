@@ -138,6 +138,34 @@ describe('Title', () => {
     expect(host.querySelector('[data-screen="party"]')!.getAttribute('data-party')).toBe('p9');
   });
 
+  it('Watch together starts at the resume position when Play would resume, else at 0', async () => {
+    const resuming = { ...show, play: { ...show.play, resume: true, minutesLeft: 1 } };
+    const prog = { ...progress, '52': { position: 40, duration: 100, watched: false } };
+    const rf = routeFetch({ '/api/media/5': resuming, '/api/play/progress/5': prog, 'POST /api/party': { id: 'p9', url: '/party/p9' } });
+    await mount(rf.fetchFn);
+    await act(async () => button('Watch together').click());
+    await settle();
+    expect(rf.requests.filter((r) => r.method === 'POST' && r.path === '/api/party')[0].body).toEqual({ kind: 'episode', id: 52, position: 40 });
+  });
+
+  const movieParty = async (pos: number) => {
+    const movie = { ...show, type: 'movie', episodes: [], play: { kind: 'movie', id: 5, label: null, episodeTitle: null, resume: true, minutesLeft: 30 } };
+    const rf = routeFetch({ '/api/media/5': movie, '/api/play/progress/5': { '0': { position: pos, duration: 1000, watched: false } }, 'POST /api/party': { id: 'p9', url: '/party/p9' } });
+    await mount(rf.fetchFn);
+    await act(async () => button('Watch together').click());
+    await settle();
+    return (rf.requests.filter((r) => r.method === 'POST' && r.path === '/api/party')[0].body as { position: number }).position;
+  };
+  it('Watch together starts a movie at its resume position (progress key 0)', async () => {
+    expect(await movieParty(900)).toBe(900);
+  });
+  it('Watch together starts at 0 when the resume point is in the first or last 30 s', async () => {
+    expect(await movieParty(20)).toBe(0);
+  });
+  it('Watch together starts at 0 near the end of a movie', async () => {
+    expect(await movieParty(980)).toBe(0);
+  });
+
   it('a refused Watch together shows the server\'s message and stays on the page', async () => {
     const rf = routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress, 'POST /api/party': failWith(404, { error: 'Not found' }) });
     await mount(rf.fetchFn);

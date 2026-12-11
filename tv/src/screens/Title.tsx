@@ -17,6 +17,7 @@ import { useFocusWhenReady } from './useFocus';
 import { useBannerScroll, useScrolled } from './useScrolled';
 import { partyScreen } from '../party/Party';
 import { playerScreen } from './Player';
+import { resumePoint } from '../player/usePlayback';
 import { releasesScreen } from './Releases';
 
 /** The one place that starts playback. */
@@ -212,8 +213,12 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
     if (/(^|:)search$/.test(key)) media.reload();
   };
   /** Watch together: starts a party for what Play would play, and opens it with the Invite panel over it. */
-  const startParty = (kind: 'movie' | 'episode', id: number) =>
-    act.run(nav, session, 'party', () => session.send<{ id: string }>('POST', '/api/party', { kind: kind, id: id, position: 0 }).then((r) => nav.push(partyScreen(session, r.id, { invite: true }))), false);
+  const startParty = (kind: 'movie' | 'episode', id: number) => {
+    // Where Resume would start (progress is keyed '0' for a movie, by episode id otherwise); 0 when Play starts from the top.
+    const pg = (prog.data || {})[kind === 'movie' ? '0' : String(id)];
+    const position = m.play && m.play.resume && pg ? resumePoint(pg.position, pg.duration) : 0;
+    return act.run(nav, session, 'party', () => session.send<{ id: string }>('POST', '/api/party', { kind: kind, id: id, position: position }).then((r) => nav.push(partyScreen(session, r.id, { invite: true }))), false);
+  };
   const postSearch = (key: string, body: object) => run(key, () => session.send('POST', '/api/media/' + m.id + '/search', body, SEARCH_MS));
   const putWatched = (key: string, episodeIds: number[], watched: boolean) => run(key, () => session.send('PUT', '/api/media/' + m.id + '/watched', { episodeIds: episodeIds, watched: watched }));
   const errorsFor = (prefix: string) => Object.keys(act.errors).filter((k) => k.indexOf(prefix) === 0).map((k) => act.errors[k]);

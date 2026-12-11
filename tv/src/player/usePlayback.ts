@@ -47,7 +47,8 @@ export interface Playback {
 }
 
 /** Where a title starts: where you left off, unless that was the first or last half minute. */
-export const startPoint = (info: PlayInfo) => (info.position > 30 && info.position < info.duration - 30 ? info.position : 0);
+export const resumePoint = (position: number, duration: number) => (position > 30 && position < duration - 30 ? position : 0);
+export const startPoint = (info: PlayInfo) => resumePoint(info.position, info.duration);
 
 /**
  * Runs one title on a TvPlayer: asks the server for a stream (/start), opens it, keeps the clock, saves progress

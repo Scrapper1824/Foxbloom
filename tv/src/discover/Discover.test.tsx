@@ -78,8 +78,8 @@ describe('Discover', () => {
     await mount({ '/api/discover/browse?type=movie': f });
     expect(host.querySelector('.btn-play')!.textContent).toBe('Go to title');
     await click(host.querySelector('.btn-round')!);
-    expect(host.querySelector('.banner')).toBeNull();
-    expect(host.textContent).toContain('Coming soon');
+    expect(host.querySelector('[data-screen="details"]')).not.toBeNull();
+    expect(host.querySelector('[data-screen="discover"]')).toBeNull();
   });
 
   it('shows Requested, not focusable, for a requested title', async () => {

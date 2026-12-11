@@ -95,3 +95,21 @@ describe('title info column', () => {
     expect(css.slice(i, css.indexOf('}', i))).toContain('min-width: 0');
   });
 });
+
+describe('Filters body', () => {
+  it('has no side padding of its own (the screen already pads it), so it lines up with the menu and the See all heading', () => {
+    const i = css.indexOf('\n.filters-body {');
+    expect(css.slice(i, css.indexOf('}', i))).toMatch(/padding: 8px 0 0;/);
+  });
+});
+
+describe('ambient background', () => {
+  const rule = () => {
+    const i = css.indexOf('\n.ambient {');
+    return css.slice(i, css.indexOf('}', i));
+  };
+  it('is a small image scaled up (no blur filter, which repaints a full-screen layer), on its own composited layer', () => {
+    expect(rule()).not.toContain('filter');
+    expect(rule()).toContain('-webkit-transform: translateZ(0) scale(1.2)');
+  });
+});

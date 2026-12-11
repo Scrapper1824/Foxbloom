@@ -76,7 +76,7 @@ function WatchStatusPicker({ session, r, current }: { session: Session; r: Title
 
   return (
     <div class="request-page" data-screen="watch-status">
-      <TopBar session={session} active="discover" />
+      <TopBar session={session} />
       <div class="request-body" ref={root}>
         <div class="request-main">
           <h1>{r.title + (r.year ? ' (' + r.year + ')' : '')}</h1>

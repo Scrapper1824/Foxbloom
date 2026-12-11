@@ -43,6 +43,11 @@ describe('Filters', () => {
     await settle();
   };
 
+  it('has no current section in its menu bar (it is not one of the five)', async () => {
+    await mount('movie');
+    expect(host.querySelector('.topbar .nav-btn.current')).toBeNull();
+  });
+
   it('opens with the first filter control focused, not the menu bar', async () => {
     await mount('movie');
     expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('filters:show');

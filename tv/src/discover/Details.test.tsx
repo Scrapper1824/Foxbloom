@@ -47,6 +47,12 @@ describe('Details', () => {
     await settle();
   };
 
+  it('shows no current section in its menu bar while loading or when it cannot load', async () => {
+    await mount(infoFixture(), { [INFO]: 502 });
+    expect(host.querySelector('.load-error')).not.toBeNull();
+    expect(host.querySelector('.topbar .nav-btn.current')).toBeNull();
+  });
+
   it('shows art, title, facts, ratings and overview', async () => {
     const info = infoFixture({ ratings: [{ source: 'tmdb', label: 'TMDB', value: '7.5', percent: 75 }, { source: 'imdb', label: 'IMDb', value: '8.1', percent: 81 }], originalLanguage: 'ko' });
     await mount(info);

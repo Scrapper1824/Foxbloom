@@ -77,8 +77,8 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
   const root = useRef<HTMLDivElement>(null);
   useFocusWhenReady(root, !!d || !!error);
 
-  if (error) return <div class="title-page" data-screen="details" ref={root}><TopBar session={session} active="discover" /><LoadError message={error} onRetry={retry} /></div>;
-  if (!d) return <div class="title-page" data-screen="details" ref={root}><TopBar session={session} active="discover" /><p class="loading">Loading…</p></div>;
+  if (error) return <div class="title-page" data-screen="details" ref={root}><TopBar session={session} /><LoadError message={error} onRetry={retry} /></div>;
+  if (!d) return <div class="title-page" data-screen="details" ref={root}><TopBar session={session} /><p class="loading">Loading…</p></div>;
 
   const libraryId = d.libraryId || r.libraryId;
   const requested = d.requested || r.requested;
@@ -90,7 +90,7 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
 
   return (
     <div class="title-page" data-screen="details">
-      {art && <img class="ambient" src={art} alt="" />}
+      {art && <img class="ambient" src={sized(art, 'w300')!} alt="" />}
       <TopBar session={session} over />
       <div class="title-body" ref={root}>
         <section class="banner title-banner">

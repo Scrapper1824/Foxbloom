@@ -112,7 +112,7 @@ export function Home({ session }: { session: Session }) {
   const empty = !!data && !hero && !data.recent.length;
   return (
     <div class="browse">
-      {hero && hero.image && <img class="ambient" src={hero.image} alt="" />}
+      {hero && hero.image && <img class="ambient" src={sized(hero.image, 'w300')!} alt="" />}
       <TopBar session={session} active="home" over />
       <div class="browse-body" data-scroll-area ref={content}>
         {error && <LoadError message={error} onRetry={retry} />}

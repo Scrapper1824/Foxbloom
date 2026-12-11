@@ -62,6 +62,11 @@ describe('Title', () => {
     expect(host.querySelector('.focused')!.classList.contains('btn-play')).toBe(true);
   });
 
+  it('draws the ambient background from a small copy of the art', async () => {
+    await mount(routeFetch({ '/api/media/5': { ...show, backdrop: 'https://image.tmdb.org/t/p/w1280/bd.jpg' }, '/api/play/progress/5': progress }).fetchFn);
+    expect(host.querySelector('.ambient')!.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w300/bd.jpg');
+  });
+
   it('every top bar button works on the title page: Library opens the library', async () => {
     await mount(routeFetch({ '/api/media/5': show, '/api/play/progress/5': progress, '/api/media': [], '/api/library': [], '/api/auth/status': {} }).fetchFn);
     expect(host.querySelector('.nav-btn.current')).toBeNull();

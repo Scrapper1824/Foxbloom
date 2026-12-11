@@ -76,7 +76,7 @@ export function Title({ session, mediaId }: { session: Session; mediaId: number 
   const art = sized(m.backdrop || m.poster, 'w1280');
   return (
     <div class="title-page">
-      {art && <img class="ambient" src={art} alt="" />}
+      {art && <img class="ambient" src={sized(art, 'w300')!} alt="" />}
       <TopBar session={session} over />
       <div class="title-body" ref={root}>
         <section class="banner title-banner">

@@ -185,7 +185,7 @@ function Request({ session, r, overDetails }: { session: Session; r: SearchResul
 
   return (
     <div class="request-page" data-screen="request">
-      <TopBar session={session} active="discover" />
+      <TopBar session={session} />
       <div class="request-body" ref={root}>
         {poster && <img class="request-poster" src={poster} alt="" />}
         <div class="request-main">

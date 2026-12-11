@@ -10,7 +10,7 @@ export function discoverRowScreen(session: Session, type: MediaType, row: { id: 
     name: 'discover-row:' + type + ':' + row.id,
     render: () => (
       <div class="browse">
-        <TopBar session={session} active="discover" />
+        <TopBar session={session} />
         <div class="browse-body">
           <h1 class="page-title">{row.title}</h1>
           <ResultGrid

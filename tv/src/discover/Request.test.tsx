@@ -112,6 +112,12 @@ describe('Request', () => {
     expect(net.calls.filter((c) => c === '/api/discover/info?type=show&id=55').length).toBe(2);
   });
 
+  it('has no current section in its menu bar', async () => {
+    await mount(show, { '/api/discover/details?type=show&id=55': seasons });
+    expect(screenName()).toBe('request');
+    expect(host.querySelector('.topbar .nav-btn.current')).toBeNull();
+  });
+
   it("won't send a show with no seasons ticked", async () => {
     await mount(show, { '/api/discover/details?type=show&id=55': seasons });
     await click(byKey('season:1'));

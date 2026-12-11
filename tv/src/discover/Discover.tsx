@@ -84,7 +84,7 @@ export function Discover({ session }: { session: Session }) {
   const image = hero ? sized(hero.backdrop || hero.poster, 'w1280') : null;
   return (
     <div class="browse" data-screen="discover">
-      {image && <img class="ambient" src={image} alt="" />}
+      {image && <img class="ambient" src={sized(image, 'w300')!} alt="" />}
       <TopBar session={session} active="discover" over={!!hero} />
       <div class="browse-body" data-scroll-area ref={content}>
         {hero && <Banner session={session} item={hero} />}

@@ -59,7 +59,7 @@ function FiltersScreen({ session, type }: { session: Session; type: MediaType })
   const decadeValue = decade ? decade[2] : '';
   return (
     <div class="browse" data-type={type}>
-      <TopBar session={session} active="discover" />
+      <TopBar session={session} />
       <div class="browse-body filters-body" data-scroll-area ref={body}>
         <div class="filter-actions">
           <button data-focusable data-key="filters:show" class="btn btn-play" onClick={() => nav.pop()}>

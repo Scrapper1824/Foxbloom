@@ -53,6 +53,14 @@ describe('Filters', () => {
     expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('filters:show');
   });
 
+  it('genre chips show a check box and say whether they are on', async () => {
+    await mount('movie');
+    expect(button('Action').querySelector('.chip-box')).not.toBeNull();
+    expect(button('Action').getAttribute('aria-checked')).toBe('false');
+    await click('Action');
+    expect(button('Action').getAttribute('aria-checked')).toBe('true');
+  });
+
   it('picking a decade sets both years, Clear all resets', async () => {
     const session = await mount('movie');
     await click('2010s');

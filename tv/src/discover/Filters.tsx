@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNav, type Screen } from '../app';
 import { Segmented } from '../components/Segmented';
+import { ToggleChip } from '../components/ToggleChip';
 import { TopBar } from '../components/TopBar';
 import { useFocusWhenReady } from '../screens/useFocus';
 import { useLoad } from '../screens/useLoad';
@@ -32,9 +33,9 @@ function Chips({ id, options, on, onToggle }: { id: string; options: [string, st
   return (
     <div class="chip-wrap">
       {options.map(([v, label]) => (
-        <button key={v} data-focusable data-key={id + ':' + v} class={'chip' + (on.indexOf(v) >= 0 ? ' on' : '')} onClick={() => onToggle(v)}>
+        <ToggleChip key={v} dataKey={id + ':' + v} on={on.indexOf(v) >= 0} onToggle={() => onToggle(v)}>
           {label}
-        </button>
+        </ToggleChip>
       ))}
     </div>
   );

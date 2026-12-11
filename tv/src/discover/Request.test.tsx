@@ -74,6 +74,16 @@ describe('Request', () => {
     await click(byKey('season:2'));
     expect(byKey('season:2').className).not.toContain('on');
     expect(byKey('request:send').textContent).toBe('Add & request');
+    // Every toggle shows a check box and says whether it is on.
+    expect(byKey('season:1').querySelector('.chip-box')).not.toBeNull();
+    expect(byKey('season:1').getAttribute('aria-checked')).toBe('true');
+    expect(byKey('season:2').getAttribute('aria-checked')).toBe('false');
+    expect(byKey('opt:monitored').querySelector('.chip-box')).not.toBeNull();
+    expect(byKey('opt:monitored').getAttribute('aria-checked')).toBe('true');
+    await click(byKey('opt:search'));
+    expect(byKey('opt:search').getAttribute('aria-checked')).toBe('false');
+    expect(byKey('opt:search').className).not.toContain(' on');
+    await click(byKey('opt:search'));
     await click(byKey('request:send'));
     expect(posts(net)[0].body).toEqual({ type: 'show', tmdbId: 55, monitored: true, searchNow: true, seasons: [1] });
     expect(host.querySelector('[data-screen]')).toBeNull();

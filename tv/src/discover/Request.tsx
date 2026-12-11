@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNav, type Screen } from '../app';
 import { TopBar } from '../components/TopBar';
 import { Segmented } from '../components/Segmented';
+import { ToggleChip } from '../components/ToggleChip';
 import type { Session } from '../session';
 import { sized } from '../types';
 import { LoadError, useLoad } from '../screens/useLoad';
@@ -146,21 +147,21 @@ function Request({ session, r, overDetails }: { session: Session; r: SearchResul
             <p class="filter-label">Seasons to download</p>
             <div class="chip-wrap">
               {allSeasons.map((s) => (
-                <button key={s.season} data-focusable data-key={'season:' + s.season} class={'chip' + (contains(selected, s.season) ? ' on' : '')} onClick={() => toggleSeason(s.season)}>
+                <ToggleChip key={s.season} dataKey={'season:' + s.season} on={contains(selected, s.season)} onToggle={() => toggleSeason(s.season)}>
                   {(s.season === 0 ? 'Specials' : 'Season ' + s.season) + ' (' + s.episodeCount + ')' + (r.type === 'anime' && s.name ? ' · ' + s.name : '')}
-                </button>
+                </ToggleChip>
               ))}
             </div>
           </div>
         )}
         <div class="request-field">
           <div class="chip-wrap">
-            <button data-focusable data-key="opt:monitored" class={'chip' + (monitored ? ' on' : '')} onClick={() => setMonitored(!monitored)}>
+            <ToggleChip dataKey="opt:monitored" on={monitored} onToggle={() => setMonitored(!monitored)}>
               {isSeries ? 'Also get new episodes & seasons as they air' : 'Keep looking until it’s downloaded'}
-            </button>
-            <button data-focusable data-key="opt:search" class={'chip' + (searchNow ? ' on' : '')} onClick={() => setSearchNow(!searchNow)}>
+            </ToggleChip>
+            <ToggleChip dataKey="opt:search" on={searchNow} onToggle={() => setSearchNow(!searchNow)}>
               Start searching now
-            </button>
+            </ToggleChip>
           </div>
           {isSeries && <p class="note">The seasons ticked above are downloaded either way.</p>}
         </div>

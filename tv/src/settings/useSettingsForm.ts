@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useNav, type Nav } from '../app';
+import { useNav, type Nav, type Screen } from '../app';
 import { SignedOutError } from '../api';
 import { withAdminPin } from '../adminPin';
 import { choiceScreen } from '../components/Choice';
@@ -108,6 +108,8 @@ export class SettingsStore {
   loadError: string | null = null;
   saving = false;
   loading = false;
+  /** The Settings screen this belongs to (the guard only pops it while it is still on top). */
+  screen: Screen | null = null;
   /** Goes up with every change, so a component that mounted late can tell it missed one. */
   version = 0;
   private listeners: Array<() => void> = [];
@@ -355,6 +357,10 @@ export function useLeaveGuard(session: Session, store: SettingsStore): void {
           focus: 2,
         }),
       );
+    // Only while Settings is still the top screen (a slow save may end after the person went elsewhere).
+    const leave = () => {
+      if (!store.screen || nav.isTop(store.screen)) nav.pop();
+    };
     // Capture phase on the window, so this runs before App's own Back handling.
     const onKey = (e: KeyboardEvent) => {
       if (!store.dirty) return;
@@ -362,7 +368,9 @@ export function useLeaveGuard(session: Session, store: SettingsStore): void {
       if (!k || k.key !== 'back') return;
       e.preventDefault();
       e.stopPropagation();
-      ask(() => nav.pop());
+      // Mid-save a Save here would do nothing: wait for the answer.
+      if (store.saving) return;
+      ask(leave);
     };
     // Capture phase on the document: a menu button's click never reaches the button.
     const onClick = (e: Event) => {
@@ -370,14 +378,23 @@ export function useLeaveGuard(session: Session, store: SettingsStore): void {
       const t = e.target as HTMLElement | null;
       const b = t && t.closest ? (t.closest('.topbar [data-focusable]') as HTMLElement | null) : null;
       if (!b) return;
+      // The page already showing (the Settings icon itself) is not leaving anything.
+      if (b.classList.contains('current')) return;
       e.preventDefault();
       e.stopPropagation();
+      if (store.saving) return;
       const key = b.getAttribute('data-key');
       const label = b.getAttribute('aria-label');
       ask(() => {
         const sel = key ? '.topbar [data-key="' + key + '"]' : '.topbar [aria-label="' + label + '"]';
-        const again = document.querySelector<HTMLElement>(sel);
-        if (again) again.click();
+        // The menu may not be drawn yet (the page was covered a moment ago): wait for the button for a little.
+        let tries = 0;
+        const press = () => {
+          const again = document.querySelector<HTMLElement>(sel);
+          if (again) again.click();
+          else if (tries++ < 50) setTimeout(press, 20);
+        };
+        press();
       });
     };
     window.addEventListener('keydown', onKey, true);

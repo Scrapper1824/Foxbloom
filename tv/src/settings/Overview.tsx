@@ -10,10 +10,12 @@ const MARK: Record<StatusState, string> = { ok: '✓', bad: '✕', wait: '…', 
 export function StatusRow({ id, label, state, detail, onPress }: { id: string; label: string; state: StatusState; detail: string; onPress: () => void }) {
   return (
     <button data-focusable data-key={'status:' + id} class="field-row status-row" onClick={onPress}>
-      <span class={'status-mark ' + state}>{MARK[state]}</span>
-      <span class="status-text">
-        <span class="status-label">{label}</span>
-        <span class={'status-detail ' + state}>{detail}</span>
+      <span class="status-line">
+        <span class={'status-mark ' + state}>{MARK[state]}</span>
+        <span class="status-text">
+          <span class="status-label">{label}</span>
+          <span class={'status-detail ' + state}>{detail}</span>
+        </span>
       </span>
     </button>
   );

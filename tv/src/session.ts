@@ -47,6 +47,8 @@ export class Session {
   private linksP: Promise<WatchLinks | null> | null = null;
   private picking: Promise<void> | null = null;
   private infoP: Promise<SessionInfo> | null = null;
+  /** The answer of info() once it has come (not the 'nobody answered' one), so a screen can start with it at once. */
+  cachedInfo: SessionInfo | null = null;
 
   constructor(public profile: Profile, public fetchFn: FetchFn = defaultFetch) {}
 
@@ -110,13 +112,15 @@ export class Session {
             self.profile = { ...self.profile, avatar: avatar };
           }
           const u = st && st.user;
-          return {
+          const got: SessionInfo = {
             where: self.where,
             version: st && st.version ? st.version : null,
             base: self.api ? self.api.base : '',
             role: u && u.role ? u.role : null,
             needsApproval: !!(u && u.needsApproval),
           };
+          self.cachedInfo = got;
+          return got;
         },
         function () { self.infoP = null; return { where: self.where, version: null, base: '', role: null, needsApproval: false }; },
       );

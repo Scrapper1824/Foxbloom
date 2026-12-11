@@ -41,12 +41,14 @@ export const SECTIONS: SectionInfo[] = [
 export function settingsScreen(session: Session): Screen {
   // Made once per opening: the form, the test answers and the buttons' state outlive the screens that cover this one.
   const store = new SettingsStore();
-  return { name: 'settings', render: () => <Settings session={session} store={store} /> };
+  const screen: Screen = { name: 'settings', render: () => <Settings session={session} store={store} /> };
+  store.screen = screen;
+  return screen;
 }
 
 /** Admins get every section of the website's Settings; everyone else just their Account page. */
 function Settings({ session, store }: { session: Session; store: SettingsStore }) {
-  const [info, setInfo] = useState<SessionInfo | null>(null);
+  const [info, setInfo] = useState<SessionInfo | null>(session.cachedInfo);
   useEffect(() => {
     let live = true;
     session.info().then((i) => live && setInfo(i), () => {});

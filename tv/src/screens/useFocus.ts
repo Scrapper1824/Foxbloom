@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { focusElement, focusFirst } from '../focus';
-import { holdingMenuFocus, takePendingFocus } from '../restore';
+import { holdingMenuFocus, markRestored, takePendingFocus } from '../restore';
 
 /** Puts the focus ring on the first focusable inside `ref` whenever `dep` changes (App only does so when the screen changes). */
 export function useFocusFirst(ref: RefObject<HTMLElement>, dep: unknown) {
@@ -20,6 +20,9 @@ export function useFocusWhenReady(ref: RefObject<HTMLElement>, ready: boolean, f
     const root = (ref.current.closest('.screen-root') as HTMLElement | null) || ref.current;
     const key = takePendingFocus();
     const el = (key ? ref.current.querySelector<HTMLElement>('[data-key="' + key + '"]') : null) || (key && fallback ? fallback() : null) || ref.current.querySelector<HTMLElement>('[data-focusable]');
-    if (el) focusElement(el, root);
+    if (el) {
+      focusElement(el, root);
+      if (key) markRestored();
+    }
   }, [ready]);
 }

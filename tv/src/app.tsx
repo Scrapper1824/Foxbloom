@@ -2,7 +2,7 @@ import { createContext } from 'preact';
 import type { ComponentChild } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { focusElement, focusFirst, moveFocus } from './focus';
-import { holdingMenuFocus, peekPendingFocus, setPendingFocus, takePendingFocus } from './restore';
+import { holdingMenuFocus, peekPendingFocus, setPendingFocus, takePendingFocus, takeRestored } from './restore';
 import { keyFromEvent } from './remote';
 import { androidBridge } from './platform';
 import { OverlayHost } from './overlay';
@@ -83,6 +83,8 @@ export function App({ initial }: { initial: Screen }) {
     // Back to a screen that is already complete: the tile that had the focus. Screens that load first take it themselves.
     const key = peekPendingFocus();
     const el = key ? root.querySelector<HTMLElement>('[data-key="' + key + '"]') : null;
+    // The screen already put the focus back where it was (its content was ready at once): leave it there.
+    if (takeRestored() && !key) return;
     if (el) {
       if (!holdingMenuFocus()) takePendingFocus(); // a menu button stays pending so the page's own loading leaves it be
       focusElement(el, root);

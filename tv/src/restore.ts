@@ -22,3 +22,14 @@ export function takePendingFocus(): string | null {
   pending = null;
   return k;
 }
+
+// A screen that put the focus back itself (useFocusWhenReady) says so, so App does not move it to the first control.
+let restored = false;
+export function markRestored(): void {
+  restored = true;
+}
+export function takeRestored(): boolean {
+  const r = restored;
+  restored = false;
+  return r;
+}

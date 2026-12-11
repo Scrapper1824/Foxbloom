@@ -85,3 +85,37 @@ describe('App', () => {
     expect(host.textContent).not.toContain('Exit Foxbloom?');
   });
 });
+
+describe('App focus restore for screens that are ready at once', () => {
+  it('Back gives the focus back to the control that had it, even when the screen takes it itself', async () => {
+    const { useRef } = await import('preact/hooks');
+    const { useFocusWhenReady } = await import('./screens/useFocus');
+    let nav2: Nav;
+    function Ready() {
+      nav2 = useNav();
+      const ref = useRef<HTMLDivElement>(null);
+      useFocusWhenReady(ref, true);
+      return (
+        <div ref={ref}>
+          <button data-focusable data-key="a">a</button>
+          <button data-focusable data-key="b">b</button>
+        </div>
+      );
+    }
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    act(() => {
+      render(<App initial={{ name: 'ready', render: () => <Ready /> }} />, host);
+    });
+    const { focusElement } = await import('./focus');
+    act(() => focusElement(host.querySelector<HTMLElement>('[data-key="b"]')!, host));
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('b');
+    act(() => nav2.push(pushed));
+    press(10009);
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('b');
+    act(() => {
+      render(null, host);
+    });
+    host.remove();
+  });
+});

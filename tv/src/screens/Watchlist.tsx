@@ -10,7 +10,6 @@ import { WATCH_STATUSES, watchId, watchStatusLabel, type SearchResult, type Watc
 import { detailsScreen } from '../discover/Details';
 import { LoadError, useLoad } from './useLoad';
 import { useFocusWhenReady } from './useFocus';
-import { titleScreen } from './Title';
 
 type TypeFilter = MediaType | 'all';
 
@@ -36,8 +35,16 @@ export function Watchlist({ session }: { session: Session }) {
   const nav = useNav();
   const [links, setLinks] = useState<WatchLinks | null | undefined>(undefined);
   const [tries, setTries] = useState(0);
-  const [status, setStatus] = useState<WatchStatus>('watching');
-  const [type, setType] = useState<TypeFilter>('all');
+  const [status, setStatusState] = useState<WatchStatus>(session.watchStatus);
+  const [type, setTypeState] = useState<TypeFilter>(session.watchType);
+  const setStatus = (v: WatchStatus) => {
+    session.watchStatus = v;
+    setStatusState(v);
+  };
+  const setType = (v: TypeFilter) => {
+    session.watchType = v;
+    setTypeState(v);
+  };
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,10 +66,11 @@ export function Watchlist({ session }: { session: Session }) {
   const shown = ofType.filter((i) => i.status === status);
 
   const tile = (i: WatchItem): TileData => {
-    const sub = [i.year, typeLabel[i.type], progressText(i.progress)].filter(Boolean).join(' · ');
+    const matched = watchId(i) !== undefined;
+    const sub = matched ? [i.year, typeLabel[i.type], progressText(i.progress)].filter(Boolean).join(' · ') : "Can't match this title yet";
+    // Details offers Go to title for a library title and the watchlist button for all of them.
     const open = () => {
-      if (i.libraryId) nav.push(titleScreen(session, i.libraryId));
-      else if (watchId(i) !== undefined) nav.push(detailsScreen(session, asResult(i)));
+      if (matched) nav.push(detailsScreen(session, asResult(i)));
     };
     return { key: i.key, title: i.title, sub: sub || undefined, image: i.poster, onSelect: open };
   };
@@ -89,7 +97,7 @@ export function Watchlist({ session }: { session: Session }) {
           <p key={e} class="note wl-note">{e}</p>
         ))}
         {shown.length ? (
-          <PosterGrid key={status + ':' + type} gridId="watchlist" cols={7} height={700} tiles={shown.map(tile)} />
+          <PosterGrid key={status + ':' + type} gridId={'wl-' + status + '-' + type} cols={7} height={700} tiles={shown.map(tile)} />
         ) : (
           <p class="note wl-note">Nothing here.</p>
         )}

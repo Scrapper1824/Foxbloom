@@ -2,6 +2,7 @@ import { act } from 'preact/test-utils';
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../app';
+import { focusElement } from '../focus';
 import { saveState, type Profile } from '../profiles';
 import { routeFetch, settle } from '../testing';
 import { Session } from '../session';
@@ -79,23 +80,51 @@ describe('Watchlist', () => {
     expect(host.textContent).toContain('Item 4');
   });
 
-  it('opens library titles in the library and others in details', async () => {
+  it('opens every title with an id in Details (library ones too), and says when one cannot be matched', async () => {
     const net = await mount({
       '/api/watchlist/links': links,
-      '/api/watchlist': { items: [item(1, { libraryId: 4 }), item(2)], errors: [] },
-      '/api/media/4': { id: 4, title: 'Library Item', type: 'movie', episodes: [] },
+      '/api/watchlist': { items: [item(1, { libraryId: 4 }), item(2), item(3, { tmdbId: undefined })], errors: [] },
+      '/api/discover/info?type=movie&id=1': infoFixture({ title: 'Item 1', tmdbId: 1, libraryId: 4 }),
       '/api/discover/info?type=movie&id=2': infoFixture({ title: 'Item 2', tmdbId: 2 }),
     });
     await click(host.querySelector('.tile')!);
-    expect(net.calls).toContain('/api/media/4');
+    expect(host.querySelector('[data-screen="details"]')).not.toBeNull();
+    expect(net.calls).toContain('/api/discover/info?type=movie&id=1');
+    expect(net.calls).not.toContain('/api/media/4');
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009 }));
     });
     await settle();
     expect(host.querySelector('[data-screen="watchlist"]')).not.toBeNull();
     await click(host.querySelectorAll('.tile')[1]);
-    expect(host.querySelector('[data-screen="details"]')).not.toBeNull();
     expect(net.calls).toContain('/api/discover/info?type=movie&id=2');
+    expect(host.querySelectorAll('.tile')[2]).toBeUndefined();
+  });
+
+  it('a title with no id says it cannot be matched yet', async () => {
+    await mount({ '/api/watchlist/links': links, '/api/watchlist': { items: [item(3, { tmdbId: undefined })], errors: [] } });
+    expect(host.querySelector('.tile-sub')!.textContent).toBe("Can't match this title yet");
+  });
+
+  it('Back from a title keeps the tab and type, and focuses the tile that was opened', async () => {
+    await mount({
+      '/api/watchlist/links': links,
+      '/api/watchlist': { items: [item(1), item(2, { status: 'planned' }), item(5, { status: 'planned' })], errors: [] },
+      '/api/discover/info?type=movie&id=5': infoFixture({ title: 'Item 5', tmdbId: 5 }),
+    });
+    await click(byKey('wl-status:planned'));
+    const tile = host.querySelectorAll('.tile')[1] as HTMLElement;
+    await act(async () => focusElement(tile, host.querySelector('.screen-root') as HTMLElement));
+    const key = tile.getAttribute('data-key');
+    await click(tile);
+    expect(host.querySelector('[data-screen="details"]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009 }));
+    });
+    await settle();
+    expect(byKey('wl-status:planned').className).toContain('on');
+    expect(host.textContent).toContain('Item 5');
+    expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe(key);
   });
 
   it("shows the list's errors as a note", async () => {

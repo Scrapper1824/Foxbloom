@@ -36,3 +36,41 @@ describe('Session.info', () => {
     expect(none.needsApproval).toBe(false);
   });
 });
+
+describe('Session.watchLinks', () => {
+  const on = { simkl: { configured: true, connected: true, account: 'a' }, anilist: { configured: true, connected: false, account: null, authorizeUrl: null } };
+  const none = { simkl: { configured: true, connected: false, account: null }, anilist: { configured: true, connected: false, account: null, authorizeUrl: null } };
+  const count = (rf: { calls: string[] }) => rf.calls.filter((c) => c === '/api/watchlist/links').length;
+  beforeEach(() => {
+    localStorage.clear();
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [person] });
+  });
+
+  it('keeps an answer where a service is connected', async () => {
+    const rf = routeFetch({ '/api/watchlist/links': on });
+    const s = new Session(person, rf.fetchFn);
+    expect(await s.watchLinks()).toEqual(on);
+    expect(await s.watchLinks()).toEqual(on);
+    expect(count(rf)).toBe(1);
+  });
+
+  it('asks again after an answer with nothing linked (the person may link one on the website meanwhile)', async () => {
+    const routes: Record<string, unknown> = { '/api/watchlist/links': none };
+    const rf = routeFetch(routes);
+    const s = new Session(person, rf.fetchFn);
+    expect(await s.watchLinks()).toEqual(none);
+    routes['/api/watchlist/links'] = on;
+    expect(await s.watchLinks()).toEqual(on);
+    expect(count(rf)).toBe(2);
+  });
+
+  it('asks again after a failure', async () => {
+    const routes: Record<string, unknown> = { '/api/watchlist/links': 500 };
+    const rf = routeFetch(routes);
+    const s = new Session(person, rf.fetchFn);
+    expect(await s.watchLinks()).toBeNull();
+    routes['/api/watchlist/links'] = on;
+    expect(await s.watchLinks()).toEqual(on);
+    expect(count(rf)).toBe(2);
+  });
+});

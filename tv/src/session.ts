@@ -1,7 +1,7 @@
 import { Api, OfflineError } from './api';
 import { defaultFetch, pickBase, type FetchFn } from './connection';
 import { loadState, saveState, setAvatar, type Profile } from './profiles';
-import type { Filters, Page, WatchLinks } from './discover/data';
+import type { Filters, Page, WatchLinks, WatchStatus } from './discover/data';
 import { emptyFilters } from './discover/data';
 import type { AuthStatus, MediaType } from './types';
 
@@ -27,6 +27,9 @@ export class Session {
   /** Discover's tab and filters, kept so Back from a title finds them again. */
   discoverType: MediaType = 'movie';
   discoverFilters: Record<MediaType, Filters> = { movie: emptyFilters(), show: emptyFilters(), anime: emptyFilters() };
+  /** The Watchlist's status tab and type filter, kept so Back from a title finds them again. */
+  watchStatus: WatchStatus = 'watching';
+  watchType: MediaType | 'all' = 'all';
   /** Result pages already loaded, by the path of page 1: Back from a title finds every page again without asking. */
   resultPages: Record<string, Page[]> = {};
   private api: Api | null = null;
@@ -105,12 +108,18 @@ export class Session {
     return this.infoP;
   }
 
-  /** Which watchlist services the server has and the person has linked; null when it can't be read. Asked once per session. */
+  /**
+   * Which watchlist services the server has and the person has linked; null when it can't be read. An answer with a service
+   * connected is kept for the session; "nothing linked" and failures are asked again (a list may be linked on the website meanwhile).
+   */
   watchLinks(): Promise<WatchLinks | null> {
     const self = this;
     if (!this.linksP) {
       this.linksP = this.get<WatchLinks>('/api/watchlist/links').then(
-        function (l) { return l || null; },
+        function (l) {
+          if (!l || !(l.simkl.connected || l.anilist.connected)) self.linksP = null;
+          return l || null;
+        },
         function () { self.linksP = null; return null; },
       );
     }

@@ -43,6 +43,11 @@ describe('Filters', () => {
     await settle();
   };
 
+  it('opens with the first filter control focused, not the menu bar', async () => {
+    await mount('movie');
+    expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('filters:show');
+  });
+
   it('picking a decade sets both years, Clear all resets', async () => {
     const session = await mount('movie');
     await click('2010s');

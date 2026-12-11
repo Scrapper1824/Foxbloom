@@ -82,6 +82,13 @@ describe('flex columns that hold scrolling rows', () => {
   });
 });
 
+describe('See all heading', () => {
+  it('has no side margin of its own (the screen already pads it), so it lines up with the menu and row titles', () => {
+    const i = css.indexOf('\n.page-title {');
+    expect(css.slice(i, css.indexOf('}', i))).toMatch(/margin: 8px 0 0;/);
+  });
+});
+
 describe('title info column', () => {
   it('can shrink below its longest line, so the one-line tagline and original title get an ellipsis', () => {
     const i = css.indexOf('\n.title-info {');

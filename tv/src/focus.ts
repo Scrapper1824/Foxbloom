@@ -65,6 +65,13 @@ export function focusFirst(root: HTMLElement): HTMLElement | null {
   return el;
 }
 
+/** The direct child of the scrolling area that holds el (a pane: Search's keyboard side, its results side, a row, a banner). */
+function paneOf(el: HTMLElement, area: HTMLElement): HTMLElement | null {
+  let p: HTMLElement | null = el;
+  while (p && p.parentElement !== area) p = p.parentElement;
+  return p;
+}
+
 /**
  * Moves the focus ring to the nearest focusable whose box lies in the given direction: distance along that axis
  * plus twice the offset across it, so straight-line neighbours win. Returns null (focus stays) when nothing is there.
@@ -85,11 +92,24 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
   const cy = (c.top + c.bottom) / 2;
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
+  // Second round, only inside an area and only sideways: nothing shares the line, so take the nearest element of a pane that
+  // sits beside this one (Search: keyboard and results). Panes stacked in one column (a banner above rows) never qualify,
+  // so a lone button still cannot hand the focus to a tile below it, and the area still bounds the search.
+  const myPane = area ? paneOf(current, area) : null;
+  const myPaneBox = myPane ? myPane.getBoundingClientRect() : null;
+  for (let round = 0; round < 2 && !best; round++) {
+  if (round === 1 && !(area && sideways)) break;
   for (let pass = area ? 0 : 1; pass < 2 && !best && !(pass === 1 && area && sideways); pass++) {
     const stayIn = pass === 0 ? area : null;
     for (const el of items) {
     if (el === current) continue;
     if (stayIn && !stayIn.contains(el)) continue;
+    if (round === 1) {
+      const p = paneOf(el, area!);
+      if (!p || p === myPane || !myPaneBox) continue;
+      const pb = p.getBoundingClientRect();
+      if (pb.left < myPaneBox.right && pb.right > myPaneBox.left) continue;
+    }
     const r = el.getBoundingClientRect();
     const x = (r.left + r.right) / 2;
     const y = (r.top + r.bottom) / 2;
@@ -102,7 +122,7 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
     let centre: number;
     // Inside a scrolling area, Left and Right only reach what shares a line with the current box: a lone button above a row
     // must not hand the focus to a tile in the row below.
-    if (area && sideways && gapY > 0) continue;
+    if (round === 0 && area && sideways && gapY > 0) continue;
     if (dir === 'right') {
       if (x <= cx) continue;
       primary = r.left - c.right;
@@ -131,6 +151,7 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
       best = el;
     }
     }
+  }
   }
   if (!best) return null;
   setFocused(best, root);

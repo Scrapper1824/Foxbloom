@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNav, type Screen } from '../app';
 import { Segmented } from '../components/Segmented';
 import { TopBar } from '../components/TopBar';
+import { useFocusWhenReady } from '../screens/useFocus';
 import { useLoad } from '../screens/useLoad';
 import type { Session } from '../session';
 import type { MediaType } from '../types';
@@ -43,6 +44,12 @@ function FiltersScreen({ session, type }: { session: Session; type: MediaType })
   const nav = useNav();
   const [f, setF] = useState<Filters>(session.discoverFilters[type]);
   const genres = useLoad<Genre[]>(session, '/api/discover/genres?type=' + type);
+  // Focus the first control one render after mounting: App focuses a new screen's first button (the menu bar) after the
+  // children's own layout effects, so asking on the first render would be overridden.
+  const body = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  useFocusWhenReady(body, ready);
   const set = (patch: Partial<Filters>) => {
     const next = { ...session.discoverFilters[type], ...patch };
     session.discoverFilters[type] = next;
@@ -53,7 +60,7 @@ function FiltersScreen({ session, type }: { session: Session; type: MediaType })
   return (
     <div class="browse" data-type={type}>
       <TopBar session={session} active="discover" />
-      <div class="browse-body filters-body" data-scroll-area>
+      <div class="browse-body filters-body" data-scroll-area ref={body}>
         <div class="filter-actions">
           <button data-focusable data-key="filters:show" class="btn btn-play" onClick={() => nav.pop()}>
             Show results

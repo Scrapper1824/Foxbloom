@@ -200,23 +200,63 @@ describe('focus', () => {
     expect(moveFocus('up', page)!.id).toBe('menu');
   });
 
-  it('Right inside a scrolling area does not drop from a lone button into the row below', () => {
+  const rect = (left: number, top: number, w: number, h: number) => () => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top, toJSON() {} }) as DOMRect;
+  const pane = (area: HTMLElement, left: number, top: number, w: number, h: number) => {
+    const p = document.createElement('div');
+    p.getBoundingClientRect = rect(left, top, w, h);
+    area.appendChild(p);
+    return p;
+  };
+  const key = (parent: HTMLElement, id: string, left: number, top: number, w = 100, h = 60) => {
+    const el = document.createElement('div');
+    el.id = id;
+    el.setAttribute('data-focusable', '');
+    el.getBoundingClientRect = rect(left, top, w, h);
+    parent.appendChild(el);
+  };
+
+  it('Right inside a scrolling area does not drop from a lone button into the row below (panes stacked in one column)', () => {
     const area = document.createElement('div');
     area.setAttribute('data-scroll-area', '');
-    const box = (id: string, left: number, top: number) => {
-      const el = document.createElement('div');
-      el.id = id;
-      el.setAttribute('data-focusable', '');
-      el.getBoundingClientRect = () => ({ left, top, right: left + 100, bottom: top + 60, width: 100, height: 60, x: left, y: top, toJSON() {} }) as DOMRect;
-      area.appendChild(el);
-    };
-    box('info', 100, 100);
-    box('tile', 300, 300);
+    key(pane(area, 0, 100, 1000, 100), 'info', 100, 100);
+    key(pane(area, 0, 300, 1000, 300), 'tile', 300, 300);
     document.body.innerHTML = '';
     document.body.appendChild(area);
     focusElement(area.querySelector('#info') as HTMLElement, area);
     expect(moveFocus('right', area)).toBeNull();
     expect(area.querySelector('.focused')!.id).toBe('info');
     expect(moveFocus('down', area)!.id).toBe('tile');
+  });
+
+  describe('side-by-side panes in one area (Search)', () => {
+    // Left pane: keyboard rows at y 100 and 700. Right pane: result rows at y 100 and 1000 (below every key).
+    const build = () => {
+      const area = document.createElement('div');
+      area.setAttribute('data-scroll-area', '');
+      const left = pane(area, 0, 0, 500, 800);
+      const right = pane(area, 600, 0, 600, 1200);
+      key(left, 'k1', 100, 100);
+      key(left, 'k2', 100, 700);
+      key(right, 'r1', 700, 100);
+      key(right, 'r2', 700, 1000, 100, 100); // a lower result row, below every key
+      document.body.innerHTML = '';
+      document.body.appendChild(area);
+      return area;
+    };
+    it('Left from a lower result row reaches the keyboard', () => {
+      const area = build();
+      focusElement(area.querySelector('#r2') as HTMLElement, area);
+      expect(moveFocus('left', area)!.id).toBe('k2');
+    });
+    it('Right from a keyboard row with nothing on its line reaches the results', () => {
+      const area = build();
+      focusElement(area.querySelector('#k2') as HTMLElement, area);
+      expect(moveFocus('right', area)!.id).toBe('r2'); // the nearer of the two result rows
+    });
+    it('still prefers the same line when there is one', () => {
+      const area = build();
+      focusElement(area.querySelector('#k1') as HTMLElement, area);
+      expect(moveFocus('right', area)!.id).toBe('r1');
+    });
   });
 });

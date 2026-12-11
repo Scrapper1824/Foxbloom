@@ -12,6 +12,7 @@ import { ConnectionsSection } from './Connections';
 import { DownloadingSection } from './Downloading';
 import { LibrarySection } from './Library';
 import { PlaybackSection } from './Playback';
+import { UsersSection } from './Users';
 import { WatchlistsSection } from './Watchlists';
 import { Overview } from './Overview';
 import { SaveBar } from './SaveBar';
@@ -159,6 +160,7 @@ function AdminSettings({ session, store }: { session: Session; store: SettingsSt
   else if (meta.id === 'downloading') page = <DownloadingSection session={session} store={store} />;
   else if (meta.id === 'playback') page = <PlaybackSection session={session} store={store} />;
   else if (meta.id === 'watchlists') page = <WatchlistsSection session={session} store={store} />;
+  else if (meta.id === 'users') page = <UsersSection session={session} store={store} />;
   else if (meta.id === 'account') page = <AccountPage session={session} />;
   else page = <p class="note">This page is not on the TV yet. Use the website for now.</p>;
 

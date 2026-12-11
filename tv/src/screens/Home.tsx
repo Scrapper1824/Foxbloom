@@ -58,7 +58,12 @@ function continueTile(nav: Nav, session: Session, actions: ActionState, c: Conti
           { label: 'Go to title', onPick: () => nav.push(titleScreen(session, c.mediaId)) },
           { label: 'Remove from Continue watching', danger: true, onPick: () => {
               actions.refocus = { index: index, mediaId: c.mediaId };
-              actions.run(nav, session, 'continue:' + c.mediaId, () => session.send('DELETE', '/api/continue/' + c.mediaId));
+              actions.run(nav, session, 'continue:' + c.mediaId, () =>
+                session.send('DELETE', '/api/continue/' + c.mediaId).catch((e) => {
+                  actions.refocus = null; // nothing was removed: no tile to hand the focus on from
+                  throw e;
+                }),
+              );
             },
           },
         ],

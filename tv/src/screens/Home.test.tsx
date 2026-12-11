@@ -8,7 +8,9 @@ import { loadState, saveState, type Profile } from '../profiles';
 import { failWith, routeFetch, settle } from '../testing';
 import type { FetchFn } from '../connection';
 import type { HomeData, PlayableTitle } from '../types';
-import { homeScreen } from './Home';
+import { Session } from '../session';
+import { ActionState } from './actionState';
+import { Home, homeScreen } from './Home';
 
 const profile: Profile = { userId: 1, username: 'ann', token: 'tok1', pin: null, failedPins: 0, lockedUntil: 0 };
 const title = (id: number, name: string, extra: Partial<PlayableTitle> = {}): PlayableTitle => ({
@@ -334,6 +336,20 @@ describe('Home', () => {
       expect(host.querySelector('p.error')).not.toBeNull();
       await removeTile('continue:1');
       expect(host.querySelector('p.error')).toBeNull();
+    });
+
+    it('a failed removal forgets where the tile was, so a later answer does not move the focus', async () => {
+      const act0 = new ActionState();
+      const rf = routeFetch({ '/api/home': home(), 'DELETE /api/continue/7': failWith(500, { error: 'Could not forget it' }), '/api/auth/status': {} });
+      saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+      const session = new Session(profile, rf.fetchFn);
+      await act(async () => {
+        render(<App initial={{ name: 'home', render: () => <Home session={session} actions={act0} /> }} />, host);
+      });
+      await settle();
+      await removeTile('continue:0');
+      expect(host.querySelector('p.error')).not.toBeNull();
+      expect(act0.refocus).toBeNull();
     });
 
     it("shows the server's message for a refused removal", async () => {

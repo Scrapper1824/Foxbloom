@@ -37,6 +37,26 @@ describe('Session.info', () => {
   });
 });
 
+describe('Session.send', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [person] });
+  });
+  const posts = (rf: { requests: { method: string; path: string }[] }) => rf.requests.filter((r) => r.path === '/api/x' && r.method === 'POST').length;
+
+  it('looks for the address again and sends an ordinary write once more', async () => {
+    const rf = routeFetch({ '/api/auth/status': { setupRequired: false }, 'POST /api/x': new Error('down') });
+    await expect(new Session(person, rf.fetchFn).send('POST', '/api/x', {})).rejects.toBeTruthy();
+    expect(posts(rf)).toBe(2);
+  });
+
+  it('does not send a write that asked for a long timeout a second time', async () => {
+    const rf = routeFetch({ '/api/auth/status': { setupRequired: false }, 'POST /api/x': new Error('down') });
+    await expect(new Session(person, rf.fetchFn).send('POST', '/api/x', {}, 600000)).rejects.toBeTruthy();
+    expect(posts(rf)).toBe(1);
+  });
+});
+
 describe('Session.watchLinks', () => {
   const on = { simkl: { configured: true, connected: true, account: 'a' }, anilist: { configured: true, connected: false, account: null, authorizeUrl: null } };
   const none = { simkl: { configured: true, connected: false, account: null }, anilist: { configured: true, connected: false, account: null, authorizeUrl: null } };

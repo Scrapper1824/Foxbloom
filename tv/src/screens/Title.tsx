@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useNav, type Nav, type Screen } from '../app';
-import type { Session, SessionInfo } from '../session';
+import { SEARCH_MS, type Session, type SessionInfo } from '../session';
 import { formatSize } from '../time';
 import { sized, type Episode, type MediaDetail, type PlayItem, type Progress } from '../types';
 import { withAdminPin } from '../adminPin';
@@ -35,8 +35,6 @@ const pollMs = (m: MediaDetail | null, searchBusy: boolean) => (searchBusy || (m
 const anySearchBusy = (act: ActionState) => Object.keys(act.busy).some((k) => act.busy[k] && /(^|:)search$/.test(k));
 /** A finished search's message stays on the page for this long. */
 const NOTICE_MS = 30 * 60000;
-/** A search the server runs before it answers can take minutes. */
-const SEARCH_MS = 600000;
 
 const SPECIALS = 0;
 const seasonName = (n: number) => (n === SPECIALS ? 'Specials' : 'Season ' + n);

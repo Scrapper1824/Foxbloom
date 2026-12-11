@@ -4,6 +4,7 @@ import { ListPage } from '../components/ListPage';
 import { ListRow, type RowAction } from '../components/ListRow';
 import { ToggleChip } from '../components/ToggleChip';
 import type { Session } from '../session';
+import { GRAB_MS, SEARCH_MS } from '../session';
 import { formatSize } from '../time';
 import type { Release } from '../types';
 import { ActionState, useActionState } from './actionState';
@@ -33,13 +34,11 @@ export function releasesPath(scope: ReleaseScope): string {
   return '/api/media/' + scope.mediaId + '/releases' + (q.length ? '?' + q.join('&') : '');
 }
 
-/** How long a search through the indexers may take before the TV gives up (the default 20 s is for ordinary requests). */
-export const LONG_MS = 180000;
 const noReload = () => {};
 
 function Releases({ session, scope, actions, grabbed }: { session: Session; scope: ReleaseScope; actions: ActionState; grabbed: Record<string, boolean> }) {
   const nav = useNav();
-  const list = useLoad<Release[]>(session, releasesPath(scope), LONG_MS); // asking the indexers can take a while
+  const list = useLoad<Release[]>(session, releasesPath(scope), SEARCH_MS); // asking the indexers can take a while
   useActionState(actions, noReload); // a grab does not search the indexers again
   const [showRejected, setShowRejected] = useState(false);
 
@@ -59,7 +58,7 @@ function Releases({ session, scope, actions, grabbed }: { session: Session; scop
           magnetUrl: r.magnetUrl,
           downloadUrl: r.downloadUrl,
           episodeId: scope.episodeId,
-        })
+        }, GRAB_MS)
         .then(() => {
           grabbed[key] = true;
         }),

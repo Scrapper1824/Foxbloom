@@ -393,7 +393,7 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .manage-note.searching { display: block; }
 
 /* Choose a release. */
-.list-row-title.wrap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; word-break: break-all; }
+.list-row-title.wrap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; word-wrap: break-word; }
 .rel-line { display: block; margin-top: 8px; }
 .rel-line > * { margin-right: 12px; }
 .rel-reasons { font-size: 24px; color: var(--muted); }

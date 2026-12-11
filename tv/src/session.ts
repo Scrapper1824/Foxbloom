@@ -7,6 +7,11 @@ import type { AuthStatus, MediaType } from './types';
 
 const RESULT_GRIDS = 5;
 
+/** A search through the indexers (POST search, the releases list) can run for minutes before the server answers. */
+export const SEARCH_MS = 600000;
+/** A grab asks the download client, which usually answers in seconds. */
+export const GRAB_MS = 60000;
+
 export interface SessionInfo {
   where: 'home' | 'away' | null;
   version: string | null;
@@ -62,6 +67,10 @@ export class Session {
     return this.send<T>('GET', path, undefined, timeoutMs);
   }
 
+  /**
+   * A request that finds nobody there looks for the address again and is sent once more. A write that asked for a long timeout
+   * (a search or a grab) is not: it may well have arrived and still be running, and sending it again would start a second one.
+   */
   send<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
     const self = this;
     const attempt = function (): Promise<T> {
@@ -69,6 +78,7 @@ export class Session {
     };
     return attempt().then(undefined, function (e) {
       if (!(e instanceof OfflineError)) throw e;
+      if (timeoutMs && method !== 'GET') throw e;
       return self.pick(true).then(function () { return self.api!.send<T>(method, path, body, timeoutMs); });
     });
   }

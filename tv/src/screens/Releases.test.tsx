@@ -1,6 +1,6 @@
 import { act } from 'preact/test-utils';
 import { render } from 'preact';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app';
 import { focusElement } from '../focus';
 import { saveState, type Profile } from '../profiles';
@@ -167,5 +167,96 @@ describe('Releases screen', () => {
   it('shows a load error with Retry', async () => {
     await mount({ mediaId: 7, label: 'Dune' }, { '/api/media/7/releases': 500 });
     expect(host.textContent).toContain('Something went wrong');
+  });
+
+  it('waits for a slow indexer search (over the 20 s default) and asks only once', async () => {
+    vi.useFakeTimers();
+    try {
+      saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+      const net = routeFetch({
+        '/api/auth/status': {},
+        '/api/media/7/releases': () => new Promise((r) => setTimeout(() => r(fixture), 45000)),
+      });
+      const session = new Session(profile, net.fetchFn);
+      await act(async () => {
+        render(<App initial={releasesScreen(session, { mediaId: 7, label: 'Dune' })} />, host);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30000);
+      });
+      expect(host.textContent).toContain('Searching your indexers…');
+      expect(host.textContent).not.toContain("Can't reach");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20000);
+      });
+      expect(host.querySelectorAll('.list-row').length).toBe(2);
+      expect(net.calls.filter((c) => c === '/api/media/7/releases').length).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends a grab with a 60 s timeout and does not send it twice when the connection drops', async () => {
+    const net = await mount({ mediaId: 7, label: 'Dune' }, { '/api/media/7/releases': fixture, 'POST /api/media/7/grab': new Error('down') });
+    await press(byKey('rel:0:grab'));
+    expect(posts(net).length).toBe(1);
+    expect(host.querySelector('[data-row="0"] .list-row-error')).not.toBeNull();
+  });
+
+  describe('a long list', () => {
+    const PAGE_TOP = 54;
+    const PAGE_BOTTOM = 1080;
+    const BAR_BOTTOM = 123;
+    const proto = HTMLElement.prototype as HTMLElement & { scrollIntoViewIfNeeded?: (center?: boolean) => void };
+    const realRect = proto.getBoundingClientRect;
+    const rect = (top: number, bottom: number, left = 96, right = 1824) => ({ left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top, toJSON() {} }) as DOMRect;
+    const page = () => host.querySelector('.title-page') as HTMLElement;
+    beforeEach(() => {
+      proto.getBoundingClientRect = function (this: HTMLElement) {
+        if (this.classList.contains('title-page')) return rect(PAGE_TOP, PAGE_BOTTOM, 0, 1920);
+        if (this.classList.contains('topbar')) return rect(0, BAR_BOTTOM, 0, 1920);
+        const row = this.closest('[data-row]');
+        if (row) {
+          const top = 330 + Number(row.getAttribute('data-row')) * 128 - page().scrollTop;
+          return rect(top, top + 120);
+        }
+        return rect(0, 0, 0, 0);
+      };
+      proto.scrollIntoViewIfNeeded = function (this: HTMLElement) {
+        const r = this.getBoundingClientRect();
+        if (r.top < PAGE_TOP) page().scrollTop -= PAGE_TOP - r.top;
+        else if (r.bottom > PAGE_BOTTOM) page().scrollTop += r.bottom - PAGE_BOTTOM;
+      };
+    });
+    afterEach(() => {
+      proto.getBoundingClientRect = realRect;
+      delete proto.scrollIntoViewIfNeeded;
+    });
+
+    it('keeps the focused row below the menu bar and above the bottom edge, going Down 20 times and back Up', async () => {
+      const many = Array.from({ length: 30 }, (_, i) => rel(i, { guid: 'g' + i }));
+      await mount({ mediaId: 7, label: 'Dune' }, { '/api/media/7/releases': many });
+      const key = (keyCode: number) =>
+        act(async () => {
+          window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode }));
+        });
+      const check = (n: number) => {
+        const el = host.querySelector('.focused') as HTMLElement;
+        expect(el.getAttribute('data-key')).toBe('rel:' + n + ':grab');
+        const r = el.getBoundingClientRect();
+        expect(r.top).toBeGreaterThanOrEqual(BAR_BOTTOM);
+        expect(r.bottom).toBeLessThanOrEqual(PAGE_BOTTOM);
+      };
+      check(0);
+      for (let n = 1; n <= 20; n++) {
+        await key(40);
+        check(n);
+      }
+      expect(page().scrollTop).toBeGreaterThan(0);
+      for (let n = 19; n >= 0; n--) {
+        await key(38);
+        check(n);
+      }
+    });
   });
 });

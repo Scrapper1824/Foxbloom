@@ -14,7 +14,7 @@ import { TopBar, type Section } from './TopBar';
  * request just approved moves to the other list) hands the focus to the same key, or else to the row now at the same place in
  * the list (the last row if the list got shorter), on the same button of it when it has one.
  */
-export function ListPage({ session, active, ready, title, intro, children }: { session: Session; active: Section; ready: boolean; title: string; intro?: string; children: ComponentChildren }) {
+export function ListPage({ session, active, name, ready, title, intro, children }: { session: Session; active?: Section; /** The screen's name when it is no menu section (Releases). */ name?: string; ready: boolean; title: string; intro?: string; children: ComponentChildren }) {
   const page = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const scrolled = useScrolled(page, 0);
@@ -58,7 +58,7 @@ export function ListPage({ session, active, ready, title, intro, children }: { s
   });
 
   return (
-    <div class="title-page list-page" data-screen={active} ref={page}>
+    <div class="title-page list-page" data-screen={active || name} ref={page}>
       <TopBar session={session} active={active} over scrolled={scrolled} />
       <div class="browse-body list-body" ref={body}>
         <h1>{title}</h1>

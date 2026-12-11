@@ -220,3 +220,22 @@ export interface HistoryItem {
   message: string;
   created_at: string;
 }
+
+/** One release the indexers offered (GET /api/media/:id/releases). */
+export interface Release {
+  guid: string;
+  title: string;
+  size: number;
+  seeders: number;
+  leechers: number;
+  indexer: string;
+  magnetUrl?: string;
+  downloadUrl?: string;
+  publishDate?: string;
+  score: number;
+  /** Why it would not be picked by itself; empty for an acceptable release. */
+  rejections: string[];
+  coverage: 'exact' | 'bundle' | null;
+  covers: number[];
+  parsed: { resolution: string | null; audio: 'sub' | 'dub' | 'dual'; source: string | null; group: string | null };
+}

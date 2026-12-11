@@ -24,6 +24,8 @@ export interface ListRowProps {
   extra?: ComponentChildren;
   /** Let the sub line run over two lines instead of one (History messages). */
   wrapSub?: boolean;
+  /** Let the title run over two lines (release names). */
+  wrapTitle?: boolean;
   /** Red lines under the sub line (a failed action's message), one line each. */
   error?: string | string[];
   /** OK on the row's body. A row with action buttons gets a focusable body only when this is given. */
@@ -34,12 +36,12 @@ export interface ListRowProps {
 const errorLines = (e: string | string[] | undefined): string[] => (!e ? [] : typeof e === 'string' ? [e] : e.filter(Boolean));
 
 /** A list row in the section look: title, a muted line under it, an optional status badge, and its actions as buttons on the right. */
-export function ListRow({ id, focusKey, title, sub, badge, badgeNote, image, extra, wrapSub, error, onOpen, actions }: ListRowProps) {
+export function ListRow({ id, focusKey, title, sub, badge, badgeNote, image, extra, wrapSub, wrapTitle, error, onOpen, actions }: ListRowProps) {
   const body = (
     <>
       {image !== undefined && <span class="list-row-poster">{image ? <img src={image} alt="" /> : <span>{title.slice(0, 1)}</span>}</span>}
       <span class="list-row-main">
-        <span class="list-row-title">{title}</span>
+        <span class={'list-row-title' + (wrapTitle ? ' wrap' : '')}>{title}</span>
         {sub && <span class={'list-row-sub' + (wrapSub ? ' wrap' : '')}>{sub}</span>}
         {extra}
         {errorLines(error).map((line, i) => (

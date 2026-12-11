@@ -71,6 +71,26 @@ describe('Search', () => {
     expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('search:1');
   });
 
+  it('result rows show three tiles, so the fourth (and its focus ring) is never cut off in the narrow right pane', async () => {
+    saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
+    const { fetchFn } = routeFetch({ '/api/media': [1, 2, 3, 4, 5].map((n) => media(n, 'Moon ' + n, true)) });
+    const session = new Session(profile, fetchFn);
+    await act(async () => {
+      render(<App initial={{ name: 'search', render: () => <Search session={session} /> }} />, host);
+    });
+    await settle();
+    const key = (t: string) => (Array.prototype.slice.call(host.querySelectorAll('.key')) as HTMLButtonElement[]).filter((b) => b.textContent === t)[0];
+    'moon'.split('').forEach((c) => act(() => key(c).click()));
+    await settle();
+    const box = host.querySelector('.poster-row') as HTMLElement;
+    expect(box.scrollLeft).toBe(0);
+    await act(async () => {
+      focusElement(host.querySelector('[data-key="search:3"]') as HTMLElement, host);
+    });
+    // With four visible tiles the 4th would already be in view and the row would not move; with three it slides by one tile.
+    expect(box.scrollLeft).toBeGreaterThan(0);
+  });
+
   describe('titles to request', () => {
     const found = (type: string, title: string, extra: Record<string, unknown> = {}) => ({ type, tmdbId: 7, title, year: 2021, poster: null, overview: '', libraryId: null, ...extra });
     const setup = async (routes: Record<string, unknown>) => {

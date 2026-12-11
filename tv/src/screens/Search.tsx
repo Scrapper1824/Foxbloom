@@ -83,7 +83,7 @@ export function Search({ session }: { session: Session }) {
     current && current.found
       ? TYPES.map((t) => {
           const items = current.found![t.type].filter((r) => t.type === 'anime' || !r.isAnime);
-          return items.length ? <PosterRow key={t.type} rowId={'search-' + t.type} title={t.label} visible={4} tiles={items.map((r) => resultTile(r, open(r)))} /> : null;
+          return items.length ? <PosterRow key={t.type} rowId={'search-' + t.type} title={t.label} visible={3} tiles={items.map((r) => resultTile(r, open(r)))} /> : null;
         })
       : [];
   const anyNew = rows.some((r) => !!r);
@@ -99,7 +99,7 @@ export function Search({ session }: { session: Session }) {
           {error && <LoadError message={error} onRetry={retry} />}
           {!error && !q && <p class="loading">Type to find something to watch.</p>}
           {!error && q && !data && <p class="loading">Searching…</p>}
-          {mine.length > 0 && <PosterRow rowId="search" title="In your library" visible={4} tiles={mine.map((m) => mediaTile(session, nav, m))} />}
+          {mine.length > 0 && <PosterRow rowId="search" title="In your library" visible={3} tiles={mine.map((m) => mediaTile(session, nav, m))} />}
           {q && !current && <p class="loading">Looking for new titles…</p>}
           {current && current.error && <LoadError message={current.error} onRetry={() => setTries(tries + 1)} />}
           {rows}

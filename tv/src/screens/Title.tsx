@@ -132,6 +132,10 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   /** Fetches the title and the watched marks again, keeping the page as it is until they arrive. */
   const reloadTitle = () => Promise.all([media.reload(), prog.reload()]).then(() => {});
   useActionState(act, reloadTitle);
+  // The title was removed while another screen was open over this page: leave now that the page is back on top.
+  useEffect(() => {
+    if (act.removed && (!act.screen || nav.isTop(act.screen))) nav.pop();
+  }, []);
   const [info, setInfo] = useState<SessionInfo | null>(null);
   useEffect(() => {
     let live = true;
@@ -243,7 +247,10 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
           session.send<{ errors?: string[] }>('DELETE', '/api/media/' + m.id + '?deleteFiles=' + deleteFiles).then((r) => {
             // The title is gone: this page goes with it, so Back never returns to it. If Back already took the person off this
             // page, whatever is on top now is not ours to pop.
-            if (act.screen && !nav.isTop(act.screen)) return;
+            if (act.screen && !nav.isTop(act.screen)) {
+              act.removed = true; // something else is open over this page: it goes when that is closed
+              return;
+            }
             nav.pop();
             if (r && r.errors && r.errors.length) {
               setTimeout(() => nav.push(choiceScreen({ title: "Removed, but some files couldn't be deleted", message: r.errors!.join('\n'), choices: [{ label: 'OK', onPick: () => {} }] })), 0);

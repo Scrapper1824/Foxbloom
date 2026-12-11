@@ -25,6 +25,8 @@ export class ActionState {
   /** Home: where the tile just removed was, so the focus can go to its neighbour once the row has loaded again. */
   /** A list page: the row index and button suffix that last had the focus, so a remounted page can repair the focus. */
   listAt: { row: number; action: string } = { row: 0, action: '' };
+  /** Title: the title was removed while another screen covered its page, so the page goes as soon as it is back on top. */
+  removed = false;
   refocus: { index: number; mediaId: number } | null = null;
 
   /**

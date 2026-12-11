@@ -424,6 +424,23 @@ describe('Title remove', () => {
     expect(host.querySelector('.title-page')).toBeNull();
   });
 
+  it('a screen opened over the title while the removal is in flight: when it is closed the removed title goes too', async () => {
+    let finish: () => void = () => {};
+    const net = await mount({ 'DELETE /api/media/7?deleteFiles=false': () => new Promise((res) => (finish = () => res({}))) });
+    void net;
+    await press(byKey('remove'));
+    await press(host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    await digits('1234');
+    expect(host.querySelector('.title-page')).not.toBeNull(); // the delete is still on its way
+    await press(byKey('releases')); // something is opened over the page meanwhile
+    expect(host.querySelector('[data-screen="releases"]')).not.toBeNull();
+    await act(async () => finish());
+    await settle();
+    await back(); // closes the covering screen
+    expect(host.querySelector('.title-page')).toBeNull();
+    expect(byKey('open')).not.toBeNull();
+  });
+
   it('Remove and delete files sends deleteFiles=true (no PIN again within 10 minutes)', async () => {
     const net = await mount({ 'DELETE /api/media/7?deleteFiles=true': {} });
     await press(byKey('remove'));

@@ -39,3 +39,21 @@ describe('focus rules', () => {
     expect(rule('.btn.primary').body).not.toContain('var(--accent)');
   });
 });
+
+describe('banner layering', () => {
+  const body = (sel: string) => {
+    const i = css.indexOf('\n' + sel + ' {');
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  const z = (sel: string) => Number((/z-index: (-?\d+)/.exec(body(sel)) || [])[1]);
+  it('never puts the artwork at a negative z-index (the body background would cover it)', () => {
+    expect(z('.banner-media')).toBeGreaterThanOrEqual(0);
+    expect(z('.ambient')).toBeGreaterThanOrEqual(0);
+  });
+  it('paints the text, top bar and page bodies above the artwork', () => {
+    expect(z('.banner-text')).toBeGreaterThan(z('.banner-media'));
+    expect(z('.topbar.over')).toBeGreaterThan(z('.banner-media'));
+    expect(z('.browse-body')).toBeGreaterThan(z('.ambient'));
+    expect(z('.title-body')).toBeGreaterThan(z('.ambient'));
+  });
+});

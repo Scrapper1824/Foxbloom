@@ -106,7 +106,7 @@ p { color: var(--muted); font-size: 28px; }
 .nav-btn.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .where-label { color: var(--muted); font-size: 24px; }
 .update-notice { margin: 8px 0 0; color: var(--muted); font-size: 26px; }
-.browse-body { flex: 1; overflow: hidden; padding-top: 8px; }
+.browse-body { position: relative; z-index: 1; flex: 1; overflow: hidden; padding-top: 8px; }
 .loading { margin: 40px 0; }
 .load-error { display: flex; flex-direction: column; align-items: center; margin-top: 120px; }
 
@@ -147,7 +147,7 @@ p { color: var(--muted); font-size: 28px; }
 .poster-grid { overflow: hidden; }
 
 .title-page { height: 100%; overflow: hidden; }
-.title-body { height: 100%; }
+.title-body { position: relative; z-index: 1; height: 100%; }
 /* The Title page's art is 700px tall; the in-flow banner is the part below the top padding. */
 .title-page .banner { height: 646px; }
 .title-page .banner-media { height: 700px; }
@@ -242,10 +242,10 @@ html.video-on, html.video-on body { background: transparent; }
    space; .banner-media is positioned against .screen-root (a containing block outside every overflow:hidden box on these
    screens), so the art reaches x 0..1920 and y 0 without being clipped by the padded containers. */
 .banner { height: 558px; }
-.banner-media { position: absolute; top: 0; left: 0; z-index: -1; width: 1920px; height: 620px; overflow: hidden; background: var(--bg); }
+.banner-media { position: absolute; top: 0; left: 0; z-index: 0; width: 1920px; height: 620px; overflow: hidden; background: var(--bg); }
 .banner-art { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
 .banner-shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(to bottom, rgba(7, 7, 10, 0) 55%, #07070a 100%), linear-gradient(90deg, #07070a 0%, rgba(7, 7, 10, 0.85) 35%, rgba(7, 7, 10, 0) 75%); }
-.banner-text { position: relative; width: 1000px; padding: 170px 96px 0; }
+.banner-text { position: relative; z-index: 1; width: 1000px; padding: 170px 96px 0; }
 .topbar.over { position: absolute; top: 0; left: 0; z-index: 2; width: 1920px; padding: 54px 96px 0; background: transparent; }
 /* A blurred copy of the artwork behind everything. Never animated. */
-.ambient { position: fixed; top: 0; left: 0; z-index: -1; width: 1920px; height: 1080px; object-fit: cover; -webkit-filter: blur(60px); filter: blur(60px); opacity: 0.35; -webkit-transform: scale(1.2); transform: scale(1.2); pointer-events: none; }
+.ambient { position: fixed; top: 0; left: 0; z-index: 0; width: 1920px; height: 1080px; object-fit: cover; -webkit-filter: blur(60px); filter: blur(60px); opacity: 0.35; -webkit-transform: scale(1.2); transform: scale(1.2); pointer-events: none; }

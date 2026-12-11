@@ -13,7 +13,7 @@ describe('Settings: System', () => {
   const t = settingsHost();
   beforeEach(() => {
     t.setup();
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -89,6 +89,7 @@ describe('Settings: System', () => {
       'POST /api/system/update/install': () => Promise.resolve({ ...available, job: { ...job, state: 'downloading' } }),
     });
     await t.press(t.byKey('update:install'));
+    await t.press(t.byKey('choice:0'));
     expect(t.host.textContent).toContain('PIN for ann');
     await t.digits('1234');
     expect(writes(net)).toEqual(['POST /api/system/update/install']);
@@ -113,6 +114,7 @@ describe('Settings: System', () => {
     let now: unknown = available;
     await open({ '/api/system/update': () => Promise.resolve(now), 'POST /api/system/update/install': () => Promise.resolve({ ...available, job: { ...job, state: 'downloading' } }) });
     await t.press(t.byKey('update:install'));
+    await t.press(t.byKey('choice:0'));
     await t.digits('1234');
     now = { ...available, job: { ...job, state: 'failed', error: 'npm install failed' } };
     await tick(3000);
@@ -123,8 +125,71 @@ describe('Settings: System', () => {
   it('a refused install shows the server\'s message', async () => {
     await open({ '/api/system/update': available, 'POST /api/system/update/install': failWith(409, { error: 'An update is already running' }) });
     await t.press(t.byKey('update:install'));
+    await t.press(t.byKey('choice:0'));
     await t.digits('1234');
     expect(t.host.querySelector('.manage-error')!.textContent).toBe('An update is already running');
     expect(t.host.querySelector('.update-run')).toBeNull();
+  });
+
+  it('Install update first asks "Install v0.13.0?" with Not now focused; nothing is sent until Install is picked', async () => {
+    const { net } = await open({ '/api/system/update': available, 'POST /api/system/update/install': { ...available, job: { ...job, state: 'downloading' } } });
+    await t.press(t.byKey('update:install'));
+    expect(t.host.querySelector('.choice-panel h2')!.textContent).toBe('Install v0.13.0?');
+    expect(t.host.querySelector('.choice-message')!.textContent).toBe('Foxbloom restarts and anyone watching is interrupted for about a minute.');
+    expect(t.texts('.choice-btn')).toEqual(['Install', 'Not now']);
+    expect(t.focused()!.getAttribute('data-key')).toBe('choice:1');
+    expect(t.host.textContent).not.toContain('PIN for');
+    expect(writes(net)).toEqual([]);
+    await t.press(t.byKey('choice:1'));
+    expect(writes(net)).toEqual([]);
+    expect(t.host.textContent).not.toContain('PIN for');
+    await t.press(t.byKey('update:install'));
+    await t.press(t.byKey('choice:0'));
+    await t.digits('1234');
+    expect(writes(net)).toEqual(['POST /api/system/update/install']);
+  });
+
+  it('gives up waiting after 10 minutes and says to check the PC', async () => {
+    let now: unknown = available;
+    await open({ '/api/system/update': () => (now instanceof Error ? Promise.reject(now) : Promise.resolve(now)), 'POST /api/system/update/install': () => Promise.resolve({ ...available, job: { ...job, state: 'downloading' } }) });
+    await t.press(t.byKey('update:install'));
+    await t.press(t.byKey('choice:0'));
+    await t.digits('1234');
+    now = new Error('down');
+    vi.setSystemTime(Date.now() + 9 * 60 * 1000);
+    await tick(3000);
+    expect(t.host.querySelector('.update-run')).not.toBeNull();
+    vi.setSystemTime(Date.now() + 2 * 60 * 1000);
+    await tick(3000);
+    expect(t.host.querySelector('.update-run')).toBeNull();
+    expect(t.host.querySelector('.manage-error')!.textContent).toBe('Foxbloom hasn\u2019t come back yet. Check the PC.');
+  });
+
+  it('does not start a new poll while the previous one is still pending', async () => {
+    let hold: ((v: unknown) => void) | null = null;
+    let polls = 0;
+    let installed = false;
+    await open({
+      '/api/system/update': () => {
+        if (!installed) return Promise.resolve(available);
+        polls++;
+        return new Promise((r) => (hold = r));
+      },
+      'POST /api/system/update/install': () => {
+        installed = true;
+        return Promise.resolve({ ...available, job: { ...job, state: 'downloading' } });
+      },
+    });
+    await t.press(t.byKey('update:install'));
+    await t.press(t.byKey('choice:0'));
+    await t.digits('1234');
+    await tick(3000);
+    await tick(3000);
+    await tick(3000);
+    expect(polls).toBe(1);
+    hold!({ ...available, job: { ...job, state: 'building' } });
+    await settle();
+    await tick(3000);
+    expect(polls).toBe(2);
   });
 });

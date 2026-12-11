@@ -82,6 +82,8 @@ export interface Installing {
   wentDown: boolean;
   sawSteps: boolean;
   text: string;
+  /** When the install began (ms), so waiting can end. */
+  startedAt: number;
 }
 
 /** The settings a service's test reads: changing one of them makes an earlier answer stale. */

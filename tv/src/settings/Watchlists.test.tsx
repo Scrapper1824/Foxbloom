@@ -127,4 +127,57 @@ describe('Settings: Watchlists', () => {
     await t.press(t.byKey('link:simkl:link'));
     expect(t.host.querySelector('.manage-error')!.textContent).toBe('Simkl is down');
   });
+
+  it('one failed poll in a row is tolerated; three in a row end with the error', async () => {
+    let failing = true;
+    await open({
+      'POST /api/watchlist/simkl/start': pin,
+      'POST /api/qr': { qr: 'x' },
+      'POST /api/watchlist/simkl/poll': () => (failing ? Promise.reject(new Error('Network down')) : Promise.resolve({ status: 'waiting' })),
+    });
+    await t.press(t.byKey('link:simkl:link'));
+    await tick(5000);
+    expect(t.host.querySelector('.pin-code')).not.toBeNull();
+    failing = false;
+    await tick(5000);
+    failing = true;
+    await tick(5000);
+    await tick(5000);
+    expect(t.host.querySelector('.pin-code')).not.toBeNull();
+    await tick(5000);
+    expect(t.host.querySelector('.pin-code')).toBeNull();
+    expect(t.host.querySelector('.manage-error')).not.toBeNull();
+  });
+
+  it('a larger interval in the poll reply (slow down) is honoured', async () => {
+    const { net } = await open({ 'POST /api/watchlist/simkl/start': pin, 'POST /api/qr': { qr: 'x' }, 'POST /api/watchlist/simkl/poll': { status: 'waiting', interval: 10 } });
+    const polls = () => net.calls.filter((c) => c === '/api/watchlist/simkl/poll').length;
+    await t.press(t.byKey('link:simkl:link'));
+    await tick(5000);
+    expect(polls()).toBe(1);
+    await tick(5000);
+    expect(polls()).toBe(1);
+    await tick(5000);
+    expect(polls()).toBe(2);
+  });
+
+  it('a QR reply that belongs to an earlier attempt is ignored', async () => {
+    const holds: Array<(v: unknown) => void> = [];
+    let n = 0;
+    await open({
+      'POST /api/watchlist/simkl/start': pin,
+      'POST /api/qr': () => {
+        n++;
+        if (n === 1) return new Promise((r) => holds.push(r));
+        return Promise.resolve({ qr: 'data:image/png;base64,SECOND' });
+      },
+    });
+    await t.press(t.byKey('link:simkl:link'));
+    await t.press(t.byKey('link:simkl:cancel'));
+    await t.press(t.byKey('link:simkl:link'));
+    expect((t.host.querySelector('.link-qr') as HTMLImageElement).src).toContain('SECOND');
+    holds[0]({ qr: 'data:image/png;base64,FIRST' });
+    await settle();
+    expect((t.host.querySelector('.link-qr') as HTMLImageElement).src).toContain('SECOND');
+  });
 });

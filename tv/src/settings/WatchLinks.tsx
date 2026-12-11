@@ -29,6 +29,15 @@ export function WatchLinks({ session }: { session: Session }) {
   const [qr, setQr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
+  // Whether the page is still up, and which start-up of the code is current (an older one's replies are ignored).
+  const mounted = useRef(true);
+  const attempt = useRef(0);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
 
   const fail = (e: any) => {
     if (e instanceof SignedOutError) {
@@ -41,11 +50,12 @@ export function WatchLinks({ session }: { session: Session }) {
   const load = () =>
     session.get<Links>('/api/watchlist/links').then(
       (l) => {
+        if (!mounted.current) return;
         setLinks(l);
         setError(null);
       },
       (e) => {
-        if (!fail(e)) setError(loadErrorText(e));
+        if (mounted.current && !fail(e)) setError(loadErrorText(e));
       },
     );
   useEffect(() => {
@@ -59,31 +69,47 @@ export function WatchLinks({ session }: { session: Session }) {
     };
   }, [tries]);
 
-  // While the code shows, ask every few seconds whether it was approved.
+  // While the code shows, ask whether it was approved: a tick each second, a request every `interval` seconds (the server may
+  // slow it down), never two at once, and a few failed asks in a row (not one) end the wait.
   const reload = useRef(load);
   reload.current = load;
   useEffect(() => {
     if (!pin) return;
     let live = true;
+    let pending = false;
+    let wait = Math.max(1, pin.interval);
+    let ticks = 0;
+    let failed = 0;
     const timer = setInterval(() => {
-      session.send<{ status: 'waiting' | 'connected' | 'expired' }>('POST', '/api/watchlist/simkl/poll').then(
+      ticks++;
+      if (pending || ticks < wait) return;
+      ticks = 0;
+      pending = true;
+      session.send<{ status: 'waiting' | 'connected' | 'expired'; interval?: number }>('POST', '/api/watchlist/simkl/poll').then(
         (r) => {
+          pending = false;
           if (!live) return;
+          failed = 0;
           if (r.status === 'connected') {
             setPin(null);
             reload.current();
           } else if (r.status === 'expired') {
             setPin(null);
             setNote('The code expired. Try again.');
+          } else if (r.interval && r.interval > wait) {
+            wait = r.interval;
           }
         },
         (e) => {
+          pending = false;
           if (!live || fail(e)) return;
+          failed++;
+          if (failed < 3) return;
           setPin(null);
           setNote(e && e.message ? e.message : 'Something went wrong, try again');
         },
       );
-    }, Math.max(1, pin.interval) * 1000);
+    }, 1000);
     return () => {
       live = false;
       clearInterval(timer);
@@ -93,17 +119,21 @@ export function WatchLinks({ session }: { session: Session }) {
   const start = () => {
     setBusy('start');
     setNote(null);
+    const mine = ++attempt.current;
+    const current = () => mounted.current && attempt.current === mine;
     session.send<Pin>('POST', '/api/watchlist/simkl/start').then(
       (p) => {
+        if (!current()) return;
         setBusy('');
         setPin(p);
         setQr(null);
         session.send<{ qr: string }>('POST', '/api/qr', { text: p.verificationUrlComplete || p.verificationUrl }).then(
-          (r) => setQr(r && r.qr ? r.qr : null),
+          (r) => current() && setQr(r && r.qr ? r.qr : null),
           () => {}, // no picture: the address and code are still there
         );
       },
       (e) => {
+        if (!current()) return;
         setBusy('');
         if (!fail(e)) setNote(e && e.message ? e.message : 'Something went wrong, try again');
       },
@@ -114,10 +144,12 @@ export function WatchLinks({ session }: { session: Session }) {
     setNote(null);
     session.send('DELETE', '/api/watchlist/links/' + service).then(
       () => {
+        if (!mounted.current) return;
         setBusy('');
         load();
       },
       (e) => {
+        if (!mounted.current) return;
         setBusy('');
         if (!fail(e)) setNote(e && e.message ? e.message : 'Something went wrong, try again');
       },
@@ -154,7 +186,10 @@ export function WatchLinks({ session }: { session: Session }) {
             <p class="note">On your phone, scan the code or go to {pin.verificationUrl.replace(/^https?:\/\//, '')} and enter:</p>
             <p class="pin-code">{pin.userCode}</p>
             <p class="note">Waiting for you to approve on Simkl… this finishes by itself.</p>
-            <button data-focusable data-key="link:simkl:cancel" class="btn small" onClick={() => setPin(null)}>
+            <button data-focusable data-key="link:simkl:cancel" class="btn small" onClick={() => {
+                attempt.current++;
+                setPin(null);
+              }}>
               Cancel
             </button>
           </div>

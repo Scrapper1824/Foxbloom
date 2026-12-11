@@ -6,6 +6,7 @@ import { usePoll } from '../screens/usePoll';
 import type { Session } from '../session';
 import type { Settings } from '../types';
 import { FieldRow, ToggleField } from './fields';
+import { choiceScreen } from '../components/Choice';
 import type { Autostart, SettingsStore, UpdateInfo } from './useSettingsForm';
 
 const STEPS: Record<string, string> = {
@@ -17,6 +18,9 @@ const STEPS: Record<string, string> = {
 
 /** Release notes are text only here (nothing to scroll on a TV): the first part. */
 const NOTES_MAX = 700;
+
+/** How long the TV waits for Foxbloom to come back from an install. */
+export const INSTALL_WAIT_MS = 10 * 60 * 1000;
 
 /** Settings → System: start with Windows, and updates (check, then install and wait for the restart). */
 export function SystemSection({ session, store }: { session: Session; store: SettingsStore }) {
@@ -38,11 +42,20 @@ export function SystemSection({ session, store }: { session: Session; store: Set
   useEffect(() => {
     if (!installing) return;
     let live = true;
+    let pending = false;
     const timer = setInterval(() => {
       const st = store.install;
-      if (!st) return;
+      if (!st || pending) return;
+      if (Date.now() - st.startedAt > INSTALL_WAIT_MS) {
+        store.install = null;
+        store.installNote = { ok: false, text: 'Foxbloom hasn’t come back yet. Check the PC.' };
+        store.changed();
+        return;
+      }
+      pending = true;
       session.get<UpdateInfo>('/api/system/update').then(
         (d) => {
+          pending = false;
           if (!live || store.install !== st) return;
           store.update = d;
           if (d.job.state === 'failed') {
@@ -58,6 +71,7 @@ export function SystemSection({ session, store }: { session: Session; store: Set
           store.changed();
         },
         () => {
+          pending = false;
           if (!live || store.install !== st) return;
           st.wentDown = true;
           st.text = 'Waiting for Foxbloom to start again…';
@@ -85,16 +99,28 @@ export function SystemSection({ session, store }: { session: Session; store: Set
         store.update = d;
         store.installNote = null;
       }), false);
-  const install = () =>
+  const doInstall = () =>
     admin('install', () =>
       session.send<UpdateInfo>('POST', '/api/system/update/install').then((d) => {
         store.installNote = null;
         store.update = d;
-        store.install = { from: d ? d.current : null, wentDown: false, sawSteps: false, text: 'Starting…' };
+        store.install = { from: d ? d.current : null, wentDown: false, sawSteps: false, text: 'Starting…', startedAt: Date.now() };
       }),
     );
 
   const latest = upd && upd.latest;
+  const install = () =>
+    nav.push(
+      choiceScreen({
+        title: 'Install v' + (latest ? latest.version : '') + '?',
+        message: 'Foxbloom restarts and anyone watching is interrupted for about a minute.',
+        choices: [
+          { label: 'Install', onPick: doInstall },
+          { label: 'Not now', onPick: () => {} },
+        ],
+        focus: 1,
+      }),
+    );
   const notes = latest && latest.notes.replace(/^\s+|\s+$/g, '');
   return (
     <div class="system">

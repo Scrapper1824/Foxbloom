@@ -47,7 +47,15 @@ describe('pin', () => {
   it('stores no plain pin; clearPin removes it', () => {
     const p = setPin(base, '4821');
     saveState({ servers: null, profiles: [p] });
-    expect(localStorage.getItem('foxbloom.tv.v1')).not.toContain('4821');
+    // Structural check: the salt/hash are hex, so a substring search could match by chance.
+    const stored = JSON.parse(localStorage.getItem('foxbloom.tv.v1') as string);
+    const sp = stored.profiles[0];
+    expect(Object.keys(sp.pin).sort()).toEqual(['hash', 'salt']);
+    expect(sp.pin.hash).not.toBe('4821');
+    expect(sp.pin.salt).not.toBe('4821');
+    const values = Object.keys(sp).map((k) => sp[k]);
+    expect(values).not.toContain('4821');
+    expect(values).not.toContain(4821);
     expect(loadState().profiles[0].pin).toEqual(p.pin);
     expect(clearPin(p).pin).toBeNull();
   });

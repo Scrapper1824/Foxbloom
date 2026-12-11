@@ -174,4 +174,53 @@ describe('focus', () => {
     expect(moveFocus('right', root)).toBeNull();
     expect(root.querySelector('.focused')!.id).toBe('b02');
   });
+
+  it('Left and Right stay inside a scrolling area, even when a menu button sits right above the row', () => {
+    const page = document.createElement('div');
+    const box = (id: string, left: number, top: number, parent: HTMLElement) => {
+      const el = document.createElement('div');
+      el.id = id;
+      el.setAttribute('data-focusable', '');
+      el.getBoundingClientRect = () => ({ left, top, right: left + 200, bottom: top + 60, width: 200, height: 60, x: left, y: top, toJSON() {} }) as DOMRect;
+      parent.appendChild(el);
+    };
+    // The menu button ends at y=60; the row is scrolled up to touch it (top = 61).
+    box('menu', 300, 0, page);
+    const area = document.createElement('div');
+    area.setAttribute('data-scroll-area', '');
+    page.appendChild(area);
+    box('t1', 100, 61, area);
+    box('t2', 324, 61, area);
+    document.body.innerHTML = '';
+    document.body.appendChild(page);
+    focusElement(page.querySelector('#t1') as HTMLElement, page);
+    expect(moveFocus('right', page)!.id).toBe('t2');
+    expect(moveFocus('right', page)).toBeNull();
+    expect(page.querySelector('.focused')!.id).toBe('t2');
+    expect(moveFocus('up', page)!.id).toBe('menu');
+  });
+
+  it('lines a row up below a floating menu bar, not under it', () => {
+    const bar = document.createElement('div');
+    bar.className = 'topbar over';
+    bar.getBoundingClientRect = () => ({ left: 0, top: 54, right: 1000, bottom: 123, width: 1000, height: 69, x: 0, y: 54, toJSON() {} }) as DOMRect;
+    const area = document.createElement('div');
+    area.setAttribute('data-scroll-area', '');
+    Object.defineProperty(area, 'clientHeight', { value: 800 });
+    area.getBoundingClientRect = () => ({ left: 0, top: 54, right: 1000, bottom: 854, width: 1000, height: 800, x: 0, y: 54, toJSON() {} }) as DOMRect;
+    const section = document.createElement('section');
+    section.className = 'row-section';
+    section.getBoundingClientRect = () => ({ left: 0, top: 700, right: 1000, bottom: 1000, width: 1000, height: 300, x: 0, y: 700, toJSON() {} }) as DOMRect;
+    const el = document.createElement('div');
+    el.setAttribute('data-focusable', '');
+    section.appendChild(el);
+    area.appendChild(section);
+    document.body.innerHTML = '';
+    document.body.appendChild(bar);
+    document.body.appendChild(area);
+    area.scrollTop = 600;
+    focusElement(el, area);
+    // 700 - 54 = 646 below the area top, minus the 69px the bar covers.
+    expect(area.scrollTop).toBe(600 + 646 - 69);
+  });
 });

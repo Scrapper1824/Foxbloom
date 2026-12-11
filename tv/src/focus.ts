@@ -25,8 +25,8 @@ function areaOf(el: Element): HTMLElement | null {
 
 /**
  * Scrolls a scrolling area (the Home and Library pages) by whole rows: near its top it shows the very top (so the banner
- * above the first buttons isn't cut off); otherwise a row that isn't fully in view is lined up with the area's top, so
- * no half-cut row is left showing above it.
+ * above the first buttons isn't cut off); otherwise a row that isn't fully in view is lined up with the area's top (below a
+ * floating menu bar), so no half-cut row is left showing above it.
  */
 function scrollArea(el: HTMLElement, area: HTMLElement) {
   const a = area.getBoundingClientRect();
@@ -37,7 +37,10 @@ function scrollArea(el: HTMLElement, area: HTMLElement) {
   }
   const part = (el.closest && (el.closest('.row-section') as HTMLElement | null)) || el;
   const r = part.getBoundingClientRect();
-  if (r.top < a.top || r.bottom > a.bottom) area.scrollTop += r.top - a.top;
+  // A floating menu bar (.topbar.over) covers the top of the area: line the row up just below it, not under it.
+  const bar = document.querySelector('.topbar.over');
+  const inset = bar ? Math.max(0, bar.getBoundingClientRect().bottom - a.top) : 0;
+  if (r.top < a.top + inset || r.bottom > a.bottom) area.scrollTop += r.top - a.top - inset;
 }
 
 /** Puts the focus ring on el. Tells listeners (the tile rows) with a bubbling 'foxfocus' event so they can slide their window. */
@@ -76,13 +79,16 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
   if (!current) return focusFirst(root);
   // Up and down stay inside the current scrolling area while it has something that way: its top part may be scrolled
   // out of sight, and the menu bar above it would otherwise look nearer than the area's own first buttons.
-  const area = dir === 'up' || dir === 'down' ? areaOf(current) : null;
+  // Left and right never leave the area: a row scrolled up under the menu bar sits within a pixel of it, and a menu button
+  // to its right would otherwise beat the next tile.
+  const area = areaOf(current);
+  const sideways = dir === 'left' || dir === 'right';
   const c = current.getBoundingClientRect();
   const cx = (c.left + c.right) / 2;
   const cy = (c.top + c.bottom) / 2;
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
-  for (let pass = area ? 0 : 1; pass < 2 && !best; pass++) {
+  for (let pass = area ? 0 : 1; pass < 2 && !best && !(pass === 1 && area && sideways); pass++) {
     const stayIn = pass === 0 ? area : null;
     for (const el of items) {
     if (el === current) continue;

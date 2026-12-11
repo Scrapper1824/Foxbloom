@@ -231,6 +231,10 @@ describe('menu bar with a long name', () => {
     expect(name).toContain('overflow: hidden');
     expect(name).toContain('text-overflow: ellipsis');
   });
+  it('keeps six icons and a person name inside the 1728px bar: name capped at 120px, 8px between neighbouring icons', () => {
+    expect(body('.nav-person-name')).toContain('max-width: 120px');
+    expect(body('.nav-icon + .nav-icon')).toContain('margin-left: 8px');
+  });
 });
 
 describe('list pages and disabled buttons', () => {

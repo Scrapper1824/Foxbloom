@@ -72,7 +72,7 @@ p { color: var(--muted); font-size: 28px; }
 .avatar.small { width: 44px; height: 44px; font-size: 22px; }
 .nav-person { display: flex; align-items: center; padding-top: 4px; padding-bottom: 4px; }
 .nav-person > * + * { margin-left: 12px; }
-.nav-person-name { display: block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-person-name { display: block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar.plus { background: transparent; border: 4px dashed var(--muted); color: var(--muted); }
 .profile-name { display: flex; align-items: center; font-size: 30px; }
 .profile-name > * + * { margin-left: 10px; }
@@ -107,6 +107,7 @@ p { color: var(--muted); font-size: 28px; }
 .nav-btn.current { background: var(--fill-active); color: var(--text); }
 .nav-btn.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .nav-icon { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0; color: var(--muted); background: transparent; border: 4px solid transparent; border-radius: 50%; }
+.nav-icon + .nav-icon { margin-left: 8px; }
 .nav-icon.current { background: var(--fill-active); color: var(--text); }
 .nav-icon.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .nav-badge { position: absolute; top: -4px; right: -6px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px; background: var(--text); color: var(--bg); font-size: 20px; font-weight: 700; line-height: 28px; text-align: center; }

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { useNav, type Screen } from '../app';
+import { Segmented } from '../components/Segmented';
 import { PosterGrid } from '../components/PosterGrid';
 import type { TileData } from '../components/PosterRow';
 import { TopBar } from '../components/TopBar';
@@ -9,6 +10,7 @@ import { titleScreen } from './Title';
 import { useFocusWhenReady } from './useFocus';
 import { LoadError, useLoad } from './useLoad';
 
+const TYPE_OPTIONS = TYPES.map((t) => [t, TYPE_LABEL[t]] as [MediaType, string]);
 const KEY = 'foxbloom.tv.libraryType';
 
 /** The type you looked at last (Movies the first time), like the website. */
@@ -62,12 +64,8 @@ export function Library({ session }: { session: Session }) {
     <div class="browse">
       <TopBar session={session} active="library" />
       <div class="browse-body" data-scroll-area ref={content}>
-        <div class="season-chips">
-          {TYPES.map((t) => (
-            <button key={t} data-focusable data-key={'type:' + t} class={'season-chip' + (t === type ? ' current' : '')} onClick={() => pick(t)}>
-              {TYPE_LABEL[t]}
-            </button>
-          ))}
+        <div class="library-types">
+          <Segmented id="type" options={TYPE_OPTIONS} value={type} onPick={pick} />
         </div>
         {error && <LoadError message={error} onRetry={retry} />}
         {!data && !error && <p class="loading">Loading…</p>}

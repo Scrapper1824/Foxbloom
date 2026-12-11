@@ -110,7 +110,7 @@ function Releases({ session, scope, actions, grabbed }: { session: Session; scop
     );
 
   return (
-    <ListPage
+    <ListPage actions={actions}
       session={session}
       name="releases"
       ready={!!list.data || !!list.error}

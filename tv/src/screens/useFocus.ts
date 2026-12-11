@@ -12,14 +12,14 @@ export function useFocusFirst(ref: RefObject<HTMLElement>, dep: unknown) {
 
 /**
  * For screens whose content arrives later: once `ready` is true, focuses the tile that had the focus before the screen was
- * covered (when Back brought us here), otherwise the first focusable inside `ref`.
+ * covered (when Back brought us here; `fallback` finds a stand-in when that tile is gone), otherwise the first focusable inside `ref`.
  */
-export function useFocusWhenReady(ref: RefObject<HTMLElement>, ready: boolean) {
+export function useFocusWhenReady(ref: RefObject<HTMLElement>, ready: boolean, fallback?: () => HTMLElement | null) {
   useLayoutEffect(() => {
     if (!ready || !ref.current || holdingMenuFocus()) return;
     const root = (ref.current.closest('.screen-root') as HTMLElement | null) || ref.current;
     const key = takePendingFocus();
-    const el = (key ? ref.current.querySelector<HTMLElement>('[data-key="' + key + '"]') : null) || ref.current.querySelector<HTMLElement>('[data-focusable]');
+    const el = (key ? ref.current.querySelector<HTMLElement>('[data-key="' + key + '"]') : null) || (key && fallback ? fallback() : null) || ref.current.querySelector<HTMLElement>('[data-focusable]');
     if (el) focusElement(el, root);
   }, [ready]);
 }

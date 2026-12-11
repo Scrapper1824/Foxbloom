@@ -23,6 +23,8 @@ export class ActionState {
   /** The season picked on the Title page, kept here so it survives the page being covered and coming back. */
   season: number | null = null;
   /** Home: where the tile just removed was, so the focus can go to its neighbour once the row has loaded again. */
+  /** A list page: the row index and button suffix that last had the focus, so a remounted page can repair the focus. */
+  listAt: { row: number; action: string } = { row: 0, action: '' };
   refocus: { index: number; mediaId: number } | null = null;
 
   /**

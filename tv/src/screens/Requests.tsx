@@ -112,7 +112,7 @@ function Requests({ session, actions }: { session: Session; actions: ActionState
     );
 
   return (
-    <ListPage
+    <ListPage actions={actions}
       session={session}
       active="requests"
       ready={ready}

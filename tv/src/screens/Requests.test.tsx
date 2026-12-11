@@ -138,6 +138,24 @@ describe('Requests screen', () => {
     expect(byKey('req:3:approve').classList.contains('focused')).toBe(true);
   });
 
+  it("declining row 1 through the PIN puts the focus on row 2's Decline, not its Approve", async () => {
+    const three = [req(1, { title: 'One' }), req(2, { title: 'Two' }), req(3, { title: 'Three' })];
+    let denied = false;
+    await mount({
+      // The reply is built a moment after the request, so the reload of the remounted list already sees the decision.
+      '/api/requests': () => new Promise((res) => setTimeout(() => res(denied ? three.map((r) => (r.id === 1 ? { ...r, status: 'denied', decidedBy: 'ann' } : r)) : three), 0)),
+      'POST /api/requests/1/deny': () => {
+        denied = true;
+        return Promise.resolve({});
+      },
+    });
+    await press(byKey('req:1:decline'));
+    await digits('1234');
+    expect(byKey('req:1:decline')).toBeNull();
+    expect(host.querySelectorAll('.focused').length).toBe(1);
+    expect(byKey('req:2:decline').classList.contains('focused')).toBe(true);
+  });
+
   it('admin: Decline posts deny', async () => {
     const net = await mount({ '/api/requests': fixture, 'POST /api/requests/5/deny': {} });
     await press(byKey('req:5:decline'));

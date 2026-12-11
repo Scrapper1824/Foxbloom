@@ -116,7 +116,7 @@ function Downloads({ session, actions }: { session: Session; actions: ActionStat
   else body = <div>{list.data.map(rowFor)}</div>;
 
   return (
-    <ListPage session={session} active="downloads" ready={ready} title="Downloads" intro="Progress comes live from qBittorrent. Finished downloads are renamed, moved into the library and removed from qBittorrent.">
+    <ListPage actions={actions} session={session} active="downloads" ready={ready} title="Downloads" intro="Progress comes live from qBittorrent. Finished downloads are renamed, moved into the library and removed from qBittorrent.">
       {body}
     </ListPage>
   );

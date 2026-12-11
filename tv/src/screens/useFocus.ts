@@ -19,7 +19,8 @@ export function useFocusWhenReady(ref: RefObject<HTMLElement>, ready: boolean, f
     if (!ready || !ref.current || holdingMenuFocus()) return;
     const root = (ref.current.closest('.screen-root') as HTMLElement | null) || ref.current;
     const key = takePendingFocus();
-    const el = (key ? ref.current.querySelector<HTMLElement>('[data-key="' + key + '"]') : null) || (key && fallback ? fallback() : null) || ref.current.querySelector<HTMLElement>('[data-focusable]');
+    const saved = key ? ref.current.querySelector<HTMLElement>('[data-key="' + key + '"]') : null;
+    const el = (saved && !saved.closest('.invite-popup') ? saved : null) || (key && fallback ? fallback() : null) || ref.current.querySelector<HTMLElement>('[data-focusable]');
     if (el) {
       focusElement(el, root);
       if (key) markRestored();

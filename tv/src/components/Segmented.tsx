@@ -16,6 +16,8 @@ export function Segmented<T extends string>({ id, options, value, onPick }: { id
     const onKey = (e: KeyboardEvent) => {
       const k = keyFromEvent(e);
       vertical = !!k && (k.key === 'up' || k.key === 'down');
+      // Only focus that this very key press moves counts: a late restore or a redraw afterwards is not an Up or Down.
+      setTimeout(() => (vertical = false), 0);
     };
     const onAny = (e: Event) => {
       const t = e.target as HTMLElement;

@@ -48,12 +48,14 @@ export function App({ initial }: { initial: Screen }) {
   const nav = useMemo<Nav>(
     () => ({
       push: (s) => {
+        takeRestored(); // only a restore made while the new screen mounts counts
         const f = rootRef.current && rootRef.current.querySelector('.focused');
         saved.current[state.current.stack.length - 1] = f ? f.getAttribute('data-key') : null;
         setPendingFocus(null);
         setStack((st) => st.concat([s]));
       },
       pop: () => {
+        takeRestored();
         const n = state.current.stack.length;
         if (n > 1) {
           setPendingFocus(saved.current[n - 2] || null);
@@ -62,10 +64,12 @@ export function App({ initial }: { initial: Screen }) {
         setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
       },
       replace: (s) => {
+        takeRestored();
         setPendingFocus(null);
         setStack((st) => st.slice(0, -1).concat([s]));
       },
       reset: (screens) => {
+        takeRestored();
         saved.current = [];
         setPendingFocus(null);
         setStack(screens);
@@ -82,7 +86,8 @@ export function App({ initial }: { initial: Screen }) {
     if (!root) return;
     // Back to a screen that is already complete: the tile that had the focus. Screens that load first take it themselves.
     const key = peekPendingFocus();
-    const el = key ? root.querySelector<HTMLElement>('[data-key="' + key + '"]') : null;
+    let el = key ? root.querySelector<HTMLElement>('[data-key="' + key + '"]') : null;
+    if (el && el.closest('.invite-popup')) el = null; // the popup is reached only through its own keys
     // The screen already put the focus back where it was (its content was ready at once): leave it there.
     if (takeRestored() && !key) return;
     if (el) {
@@ -106,6 +111,7 @@ export function App({ initial }: { initial: Screen }) {
       if (k.key !== 'back' && k.key !== 'ok') setPendingFocus(null);
       if (k.key === 'back') {
         e.preventDefault();
+        takeRestored();
         if (asking) setConfirmExit(false);
         else if (st.length > 1) nav.pop();
         else setConfirmExit(true);

@@ -46,6 +46,18 @@ export async function buildApp(opts: {
   const app = Fastify({
     logger: {
       level: opts.logLevel ?? process.env.LOG_LEVEL ?? 'warn',
+      // One-time tickets and stream tokens ride in the query string: keep them out of the log.
+      serializers: {
+        req(req: { method?: string; url?: string; host?: string; ip?: string; socket?: { remotePort?: number } }) {
+          return {
+            method: req.method,
+            url: req.url?.replace(/([?&](?:ticket|st)=)[^&#]*/g, '$1[redacted]'),
+            host: req.host,
+            remoteAddress: req.ip,
+            remotePort: req.socket?.remotePort,
+          };
+        },
+      },
       // Running hidden from the tray there's no console, so the tray points this at data\mediarr.log.
       ...(process.env.MEDIARR_LOG_FILE ? { file: process.env.MEDIARR_LOG_FILE } : {}),
     },

@@ -2,8 +2,17 @@
 import crypto from 'node:crypto';
 
 export const TICKET_TTL_MS = 60_000;
-/** Far more than a household needs; stops a signed-in client from filling memory. */
-const MAX_TICKETS = 1000;
+/** Far more than a household needs; stops signed-in clients from filling memory. */
+export const MAX_TICKETS = 1000;
+/** Live tickets one user may hold; past it their own oldest go, never anyone else's. */
+export const MAX_TICKETS_PER_USER = 20;
+
+/** Thrown when the store is full of other people's live tickets. */
+export class TicketStoreBusy extends Error {
+  constructor() {
+    super('Too many sign-ins in progress; try again in a minute.');
+  }
+}
 
 interface Ticket {
   userId: number;
@@ -16,6 +25,8 @@ export function resetTickets() {
   tickets.clear();
 }
 
+export const ticketCount = () => tickets.size;
+
 function sweep(now: number) {
   for (const [k, t] of tickets) if (t.expires <= now) tickets.delete(k);
 }
@@ -24,7 +35,10 @@ function sweep(now: number) {
 export function issueTicket(userId: number, partyId: string): string {
   const now = Date.now();
   sweep(now);
-  if (tickets.size >= MAX_TICKETS) tickets.delete(tickets.keys().next().value as string); // oldest first
+  // The map is in insertion order, so the first of a user's tickets is their oldest.
+  const mine = [...tickets].filter(([, t]) => t.userId === userId).map(([k]) => k);
+  for (const k of mine.slice(0, Math.max(0, mine.length - MAX_TICKETS_PER_USER + 1))) tickets.delete(k);
+  if (tickets.size >= MAX_TICKETS) throw new TicketStoreBusy();
   const ticket = crypto.randomBytes(32).toString('hex');
   tickets.set(ticket, { userId, partyId, expires: now + TICKET_TTL_MS });
   return ticket;

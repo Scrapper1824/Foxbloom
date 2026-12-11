@@ -50,6 +50,21 @@ describe('POST /api/qr', () => {
     expect((await post(cookie, {})).statusCode).toBe(400);
   });
 
+  it('counts bytes, not characters (a QR code holds bytes)', async () => {
+    expect((await post(cookie, { text: '日'.repeat(MAX_QR_TEXT) })).statusCode).toBe(400);
+    expect((await post(cookie, { text: '😀'.repeat(1000) })).statusCode).toBe(400);
+    expect((await post(cookie, { text: '日'.repeat(600) })).statusCode).toBe(200);
+  });
+
+  it('refuses a guest and a user who must change their password', async () => {
+    const add = await app.inject({ method: 'POST', url: '/api/users', headers: { ...CSRF, cookie }, payload: { username: 'friend', tempPassword: true, role: 'user' } });
+    expect(add.statusCode).toBe(200);
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', headers: CSRF, payload: { username: 'friend', password: 'Temp1234' } });
+    const friend = String(login.headers['set-cookie']).split(';')[0];
+    expect((await post(friend, { text: 'hi' })).statusCode).toBe(403);
+    expect((await post('mediarr_guest=whatever', { text: 'hi' })).statusCode).toBe(401);
+  });
+
   it('needs a signed-in user', async () => {
     expect((await post(undefined, { text: 'hi' })).statusCode).toBe(401);
   });

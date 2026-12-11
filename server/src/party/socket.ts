@@ -270,7 +270,7 @@ export async function partySocketRoutes(app: FastifyInstance) {
         // A ticket stands in for the cookie and its cross-site check (the TV has no website origin). It works once.
         const ticket = (req.query as Record<string, unknown> | undefined)?.ticket;
         const ticketUser = typeof ticket === 'string' ? redeemTicket(ticket, req.params.id) : null;
-        const viaTicket = ticketUser !== null && ticketUser === req.user?.id;
+        const viaTicket = ticketed.has(req) && ticketUser !== null && ticketUser === req.user?.id;
         if (ticketed.has(req) && !viaTicket) return reply.code(401).send({ error: 'Not signed in' }); // used up since the sign-in check
         if (!viaTicket && crossSite(req, true)) return reply.code(403).send({ error: 'Cross-site request blocked' });
         const principal = principalFor(req);

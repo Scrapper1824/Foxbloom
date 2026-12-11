@@ -15,6 +15,7 @@ import type { Decision } from '../playback/decide.js';
 import type { MediaProbe } from '../playback/probe.js';
 import { createSession, useLauncher } from '../playback/sessions.js';
 import { tickParties } from './socket.js';
+import { issueTicket, MAX_TICKETS, resetTickets, ticketCount } from './tickets.js';
 import { MAX_LEAD_MS, positionAt, SKIP_BUFFERING_MS } from './state.js';
 import { endParty, getParty, resetParties } from './store.js';
 
@@ -31,6 +32,7 @@ beforeEach(async () => {
   initDb(':memory:');
   resetRateLimits();
   resetParties();
+  resetTickets();
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mediarr-socket-'));
   lib = path.join(dataDir, 'Shows');
   app = await buildApp({ dataDir, webDist: null, logLevel: 'silent' });
@@ -695,6 +697,24 @@ describe('party socket: one-time tickets (the TV app)', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('is refused with 429 when the ticket store is full of other people live tickets', async () => {
+    const { alice } = await users();
+    const party = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    for (let u = 1000; ticketCount() < MAX_TICKETS; u++) issueTicket(u, 'x');
+    const res = await call(alice.cookie, 'POST', `/api/party/${party}/socket-ticket`);
+    expect(res.statusCode).toBe(429);
+  });
+
+  it('a user who must change their password gets no ticket', async () => {
+    const { alice } = await users();
+    const party = await startParty(alice.cookie, addShow('Bluey').eps[0]);
+    const boss = (await app.inject({ method: 'POST', url: '/api/auth/login', headers: CSRF, payload: { username: 'boss', password: PASSWORD } }));
+    const add = await call(cookieFrom(boss), 'POST', '/api/users', { username: 'friend', tempPassword: true, role: 'user' });
+    expect(add.statusCode).toBe(200);
+    const friend = cookieFrom(await call(undefined, 'POST', '/api/auth/login', { username: 'friend', password: 'Temp1234' }));
+    expect((await call(friend, 'POST', `/api/party/${party}/socket-ticket`)).statusCode).toBe(403);
   });
 
   it('only signs in the socket route: the ticket is no use anywhere else', async () => {

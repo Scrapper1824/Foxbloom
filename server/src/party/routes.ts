@@ -4,7 +4,7 @@ import type { UserRow } from '../auth/sessions.js';
 import { isHttps } from '../auth/security.js';
 import { notify } from '../core/notifications.js';
 import { db, getMedia, type EpisodeRow, type MediaRow } from '../db.js';
-import { issueTicket } from './tickets.js';
+import { issueTicket, TicketStoreBusy } from './tickets.js';
 import { clearGuestCookie, cleanGuestName, guestCookie } from './guest.js';
 import type { Party, Title } from './state.js';
 import {
@@ -93,7 +93,12 @@ export async function partyRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/party/:id/socket-ticket', async (req, reply) => {
     const found = partyForUser(req, req.params.id);
     if (!found) return notFound(reply);
-    return { ticket: issueTicket(req.user!.id, found.party.id) };
+    try {
+      return { ticket: issueTicket(req.user!.id, found.party.id) };
+    } catch (e) {
+      if (e instanceof TicketStoreBusy) return reply.code(429).send({ error: e.message });
+      throw e;
+    }
   });
 
   app.post<{ Params: { id: string }; Body: { userIds?: unknown } }>('/api/party/:id/invite', async (req, reply) => {

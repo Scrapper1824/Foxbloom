@@ -19,8 +19,22 @@ function watch(root: HTMLElement) {
   if (watched.indexOf(root) >= 0 || typeof MutationObserver === 'undefined') return;
   watched.push(root);
   new MutationObserver(() => {
-    if (remembered && !remembered.classList.contains('focused') && root.contains(remembered)) remembered.classList.add('focused');
-  }).observe(root, { attributes: true, attributeFilter: ['class'], subtree: true });
+    if (!remembered) return;
+    if (root.contains(remembered)) {
+      if (!remembered.classList.contains('focused')) remembered.classList.add('focused');
+      return;
+    }
+    // A redraw took the focused node out and built a new one for the same control (Preact matched a list that arrived
+    // late to the box the button was in): the ring goes to the new node, unless something else already has it.
+    const key = remembered.getAttribute('data-key');
+    if (!key || root.querySelector('.focused')) return;
+    const again = root.querySelector<HTMLElement>('[data-key="' + key + '"]');
+    if (again && !inPopup(again)) {
+      again.classList.add('focused');
+      remembered = again;
+      again.dispatchEvent(new Event('foxfocus', { bubbles: true }));
+    }
+  }).observe(root, { attributes: true, attributeFilter: ['class'], subtree: true, childList: true });
 }
 
 function areaOf(el: Element): HTMLElement | null {

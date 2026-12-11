@@ -489,3 +489,18 @@ describe('focus and the invite popup', () => {
     expect(moveFocus('up', s.root)).toBeNull();
   });
 });
+
+describe('focus survives a redraw that swaps the focused node', () => {
+  it('moves the ring to the new node with the same data-key when the old one is taken out', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>Loading…</p><div class="actions"><button data-focusable data-key="user:add">Add user</button></div>';
+    document.body.appendChild(root);
+    focusElement(root.querySelector<HTMLElement>('[data-key="user:add"]')!, root);
+    // Preact reuses the actions box for the list and builds a new Add user button after it.
+    root.innerHTML = '<div class="list"><button data-focusable data-key="user:1:adult">18+</button></div><div class="actions"><button data-focusable data-key="user:add">Add user</button></div>';
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(root.querySelector('.focused')!.getAttribute('data-key')).toBe('user:add');
+    root.remove();
+  });
+});

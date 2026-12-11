@@ -126,11 +126,11 @@ describe('ambient background', () => {
 });
 
 describe('menu bar over a scrolled title page', () => {
-  it('gets a nearly opaque page-colour fill (Chromium 47 has no blur, so art must not show through) and keeps its bottom border', () => {
+  it('gets a solid page-colour fill (Chromium 47 has no blur, so art and list text must not show through) and keeps its bottom border', () => {
     const i = css.indexOf('\n.topbar.over.scrolled {');
     expect(i).toBeGreaterThan(-1);
     const b = css.slice(i, css.indexOf('}', i));
-    expect(b).toContain('background: rgba(7, 7, 10, 0.94)');
+    expect(b).toContain('background: rgb(7, 7, 10);');
     expect(b).toContain('0 1px 0 var(--glass-edge)');
   });
 });

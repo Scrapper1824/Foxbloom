@@ -292,3 +292,15 @@ button.chip.focused { background: var(--accent); color: var(--accent-ink); borde
 .trailer-fail { margin: 0; padding-top: 420px; text-align: center; font-size: 44px; }
 .trailer-page .note { text-align: center; }
 .trailer-loading { position: absolute; top: 500px; left: 0; width: 1920px; margin: 0; text-align: center; pointer-events: none; }
+
+/* Request / add a title. */
+.request-page { display: flex; flex-direction: column; height: 100%; }
+.request-body { display: flex; flex: 1; overflow: hidden; padding-top: 16px; }
+.request-poster { width: 240px; height: 360px; object-fit: cover; border-radius: var(--r-card); flex: none; margin-right: 48px; }
+.request-main { flex: 1; }
+.request-main h1 { margin: 0 0 8px; font-size: 48px; }
+.request-overview { margin: 0 0 16px; max-height: 108px; overflow: hidden; font-size: 26px; color: var(--muted); }
+.request-field { margin: 0 0 16px; }
+.request-ok { margin: 16px 0 24px; font-size: 32px; }
+.request-actions { display: flex; margin-top: 16px; }
+.request-actions > * + * { margin-left: 24px; }

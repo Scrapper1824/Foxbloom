@@ -70,7 +70,7 @@ describe('Discover', () => {
     await click(host.querySelector('.btn-play')!);
     expect(host.textContent).toContain(browseFixture.featured[0].title);
     expect(host.querySelector('.banner')).toBeNull();
-    expect(host.textContent).toContain('Coming soon');
+    expect(host.textContent).toContain('Add ' + browseFixture.featured[0].title);
   });
 
   it('More info opens details; a library title says Go to title', async () => {

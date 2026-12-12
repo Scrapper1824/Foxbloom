@@ -1,4 +1,7 @@
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { Ambient } from '../components/Ambient';
+import { useCarousel } from '../components/useCarousel';
 import { focusElement } from '../focus';
 import { useNav, type Nav, type Screen } from '../app';
 import { choiceScreen } from '../components/Choice';
@@ -6,7 +9,7 @@ import { PosterRow, type TileData } from '../components/PosterRow';
 import { TopBar } from '../components/TopBar';
 import { defaultFetch, type FetchFn } from '../connection';
 import { Session } from '../session';
-import { sized, shortEp, TYPE_LABEL, TYPES, type ContinueItem, type HomeData, type PlayableTitle, type PlayTarget } from '../types';
+import { sized, shortEp, TYPE_LABEL, TYPES, type ContinueItem, type HomeData, type HomeTitle, type PlayableTitle, type PlayTarget } from '../types';
 import { openPlayer, titleScreen } from './Title';
 import { LoadError } from './useLoad';
 import { usePoll } from './usePoll';
@@ -81,6 +84,8 @@ function continueTile(nav: Nav, session: Session, actions: ActionState, c: Conti
 }
 
 interface HeroData {
+  /** What the website shows above the title: Continue watching, Up next, New in your library, From your library. */
+  kicker: string | null;
   title: string;
   mediaId: number;
   line: string;
@@ -89,30 +94,43 @@ interface HeroData {
   play: PlayTarget | null;
 }
 
-/** The big banner: the server's first featured title, otherwise the first Continue watching item, otherwise the newest. */
-function pickHero(d: HomeData): HeroData | null {
-  const f = d.featured[0];
-  const c = f ? null : d.continue[0];
-  const r = f || c ? null : d.recent[0];
-  const src = f || c || r;
-  if (!src) return null;
-  const play: PlayTarget | null = c ? c : f ? f.play : r ? r.play : null;
+const KICKER: Record<string, string> = { continue: 'Continue watching', upnext: 'Up next', pick: 'From your library', new: 'New in your library' };
+
+function heroFrom(src: HomeTitle, play: PlayTarget | null, kicker: string | null): HeroData {
   const line = play
     ? [play.label ? shortEp(play.label) : null, play.resume && play.minutesLeft ? play.minutesLeft + ' min left' : null].filter(Boolean).join(' · ')
     : '';
-  return { title: src.title, mediaId: src.mediaId, line: line, overview: src.overview, image: sized(src.backdrop || src.poster, 'w1280'), play: play };
+  return { kicker: kicker, title: src.title, mediaId: src.mediaId, line: line, overview: src.overview, image: sized(src.backdrop || src.poster, 'w1280'), play: play };
 }
 
-function Banner({ hero, session }: { hero: HeroData; session: Session }) {
+/**
+ * The banner's titles: the server's featured titles (the banner goes through them, like the website's), otherwise the
+ * first Continue watching item, otherwise the newest.
+ */
+function pickHeroes(d: HomeData): HeroData[] {
+  if (d.featured.length) return d.featured.map((f) => heroFrom(f, f.play, KICKER[f.reason] || null));
+  if (d.continue.length) return [heroFrom(d.continue[0], d.continue[0], null)];
+  if (d.recent.length) return [heroFrom(d.recent[0], d.recent[0].play, null)];
+  return [];
+}
+
+function Banner({ heroes, index, session, box }: { heroes: HeroData[]; index: number; session: Session; box: RefObject<HTMLElement> }) {
   const nav = useNav();
+  const hero = heroes[index];
   const p = hero.play;
+  // The next title's picture loads while this one shows, so the change doesn't flash an empty banner.
+  useEffect(() => {
+    const next = heroes.length > 1 ? heroes[(index + 1) % heroes.length].image : null;
+    if (next) new Image().src = next;
+  }, [index, heroes.length]);
   return (
-    <section class="banner">
+    <section class="banner" ref={box}>
       <div class="banner-media">
         {hero.image && <img class="banner-art" src={hero.image} alt="" />}
         <div class="banner-shade" />
       </div>
       <div class="banner-text">
+        {hero.kicker && <p class="banner-kicker">{hero.kicker}</p>}
         <h1>{hero.title}</h1>
         {hero.line && <p class="banner-line">{hero.line}</p>}
         <p class="banner-overview">{hero.overview}</p>
@@ -126,6 +144,13 @@ function Banner({ hero, session }: { hero: HeroData; session: Session }) {
             i
           </button>
         </div>
+        {heroes.length > 1 && (
+          <div class="banner-dots">
+            {heroes.map((h, i) => (
+              <span key={h.mediaId + ':' + i} class={'banner-dot' + (i === index ? ' on' : '')} />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -163,12 +188,15 @@ export function Home({ session, actions }: { session: Session; actions?: ActionS
   const content = useRef<HTMLDivElement>(null);
   useFocusWhenReady(content, !!data || !!error);
 
-  const hero = data ? pickHero(data) : null;
-  useBannerScroll(content, hero ? hero.mediaId : 0);
+  const heroes = data ? pickHeroes(data) : [];
+  const bannerBox = useRef<HTMLElement>(null);
+  const { index } = useCarousel(heroes.length, bannerBox);
+  const hero = heroes.length ? heroes[index] : null;
+  useBannerScroll(content, heroes.length ? 1 : 0);
   const empty = !!data && !hero && !data.recent.length;
   return (
     <div class="browse">
-      {hero && hero.image && <img class="ambient" src={sized(hero.image, 'w300')!} alt="" />}
+      <Ambient src={hero ? sized(hero.image, 'w300') : null} />
       <TopBar session={session} active="home" over />
       <div class="browse-body" data-scroll-area ref={content}>
         {error && <LoadError message={error} onRetry={retry} />}
@@ -179,7 +207,7 @@ export function Home({ session, actions }: { session: Session; actions?: ActionS
             {e}
           </p>
         ))}
-        {hero && <Banner hero={hero} session={session} />}
+        {hero && <Banner heroes={heroes} index={index} session={session} box={bannerBox} />}
         {data && data.continue.length > 0 && <PosterRow rowId="continue" title="Continue watching" wide tiles={data.continue.map((c, i) => continueTile(nav, session, act, c, i))} />}
         {data && data.recent.length > 0 && <PosterRow rowId="recent" title="Recently added" tiles={data.recent.map((t) => posterTile(nav, session, t))} />}
         {data &&

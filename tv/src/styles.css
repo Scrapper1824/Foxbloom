@@ -129,6 +129,12 @@ p { color: var(--muted); font-size: 28px; }
 .banner-overview { margin: 0 0 24px; color: var(--text); max-height: 108px; overflow: hidden; line-height: 36px; }
 .banner-buttons { display: flex; align-items: center; }
 .banner-buttons > * + * { margin-left: 16px; }
+.banner-kicker { margin: 0 0 6px; font-size: 24px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+/* One dot per featured title, the current one long and white (the website's .hero-dots). Not focusable: Left / Right on the banner's end buttons change title. */
+.banner-dots { display: flex; align-items: center; margin-top: 28px; height: 10px; }
+.banner-dot { display: block; width: 10px; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.35); }
+.banner-dot + .banner-dot { margin-left: 10px; }
+.banner-dot.on { width: 32px; background: #fff; }
 .hero-text h1 { margin: 0 0 8px; font-size: 56px; }
 .hero-line { margin: 0 0 8px; color: var(--muted); }
 .hero-overview { margin: 0 0 20px; color: var(--text); max-height: 108px; overflow: hidden; line-height: 36px; }
@@ -270,7 +276,7 @@ html.video-on, html.video-on body { background: transparent; }
 .topbar.over.scrolled { background: rgb(7, 7, 10); box-shadow: 0 1px 0 var(--glass-edge), 0 12px 32px rgba(0, 0, 0, 0.4); } /* a page has scrolled under the bar: solid, since white list text showed through even at 94% */
 .topbar.over { position: absolute; top: 0; left: 0; z-index: 2; width: 1920px; padding: 54px 96px 0; background: transparent; }
 /* A small copy of the artwork, scaled up to cover (so soft by itself, no blur filter), behind everything on its own layer. Never animated. */
-.ambient { position: fixed; top: 0; left: 0; z-index: 0; width: 1920px; height: 1080px; object-fit: cover; opacity: 0.35; -webkit-transform: translateZ(0) scale(1.2); transform: translateZ(0) scale(1.2); pointer-events: none; }
+.ambient { position: fixed; top: 0; left: 0; z-index: 0; width: 1920px; height: 1080px; background-color: var(--bg); background-repeat: no-repeat; -webkit-transform: translateZ(0); transform: translateZ(0); pointer-events: none; } /* the glow: soft pools of the artwork's colour set inline (ambient.ts), the rest black like the website */
 
 /* Discover: the tabs and Filters bar sits above the banner art. */
 .discover-bar { position: relative; z-index: 1; display: flex; align-items: center; padding: 8px 96px; }

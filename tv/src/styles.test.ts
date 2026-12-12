@@ -119,9 +119,12 @@ describe('ambient background', () => {
     const i = css.indexOf('\n.ambient {');
     return css.slice(i, css.indexOf('}', i));
   };
-  it('is a small image scaled up (no blur filter, which repaints a full-screen layer), on its own composited layer', () => {
+  it('is a black layer for the colour pools, not a stretched picture (no blur filter, which repaints a full-screen layer), on its own composited layer', () => {
     expect(rule()).not.toContain('filter');
-    expect(rule()).toContain('-webkit-transform: translateZ(0) scale(1.2)');
+    expect(rule()).not.toContain('opacity');
+    expect(rule()).not.toContain('scale(');
+    expect(rule()).toContain('background-color: var(--bg)');
+    expect(rule()).toContain('-webkit-transform: translateZ(0)');
   });
 });
 

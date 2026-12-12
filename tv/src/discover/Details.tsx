@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Ambient } from '../components/Ambient';
 import { useNav, type Screen } from '../app';
 import { TopBar } from '../components/TopBar';
 import type { Session } from '../session';
@@ -94,7 +95,7 @@ export function Details({ session, r }: { session: Session; r: SearchResult }) {
 
   return (
     <div class="title-page" data-screen="details" ref={page}>
-      {art && <img class="ambient" src={sized(art, 'w300')!} alt="" />}
+      <Ambient src={sized(art, 'w300')} />
       <TopBar session={session} over scrolled={scrolled} />
       <div class="title-body" ref={root}>
         <section class="banner title-banner">

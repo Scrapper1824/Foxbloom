@@ -66,9 +66,10 @@ describe('Title', () => {
     expect(host.querySelector('.focused')!.classList.contains('btn-play')).toBe(true);
   });
 
-  it('draws the ambient background from a small copy of the art', async () => {
+  it('draws the page glow (not a stretched copy of the art) behind the page', async () => {
     await mount(routeFetch({ '/api/media/5': { ...show, backdrop: 'https://image.tmdb.org/t/p/w1280/bd.jpg' }, '/api/play/progress/5': progress }).fetchFn);
-    expect(host.querySelector('.ambient')!.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w300/bd.jpg');
+    expect(host.querySelector('.ambient')).not.toBeNull();
+    expect(host.querySelector('img.ambient')).toBeNull();
   });
 
   it('the menu bar takes its glass fill once the page has scrolled, and loses it back at the top', async () => {

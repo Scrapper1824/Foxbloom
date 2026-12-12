@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Ambient } from '../components/Ambient';
 import { useNav, type Nav, type Screen } from '../app';
 import { focusElement } from '../focus';
 import { SEARCH_MS, type Session, type SessionInfo } from '../session';
@@ -272,7 +273,7 @@ export function Title({ session, mediaId, actions }: { session: Session; mediaId
   const where = m.type === 'movie' && m.file_path ? m.file_path : (m.root_folder || '') + '\\' + (m.folder_name || '');
   return (
     <div class="title-page" ref={page}>
-      {art && <img class="ambient" src={sized(art, 'w300')!} alt="" />}
+      <Ambient src={sized(art, 'w300')} />
       <TopBar session={session} over scrolled={scrolled} />
       <div class="title-body" ref={root}>
         <section class="banner title-banner">

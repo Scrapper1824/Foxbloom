@@ -1,4 +1,7 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { Ambient } from '../components/Ambient';
+import { useCarousel } from '../components/useCarousel';
 import { useNav, type Nav, type Screen } from '../app';
 import { PosterRow, type TileData } from '../components/PosterRow';
 import { Segmented } from '../components/Segmented';
@@ -22,12 +25,19 @@ export function discoverScreen(session: Session): Screen {
 
 const TYPE_OPTIONS = TYPES.map((t) => [t, TYPE_LABEL[t]] as [MediaType, string]);
 
-function Banner({ session, item }: { session: Session; item: FeaturedItem }) {
+function Banner({ session, items, index, box }: { session: Session; items: FeaturedItem[]; index: number; box: RefObject<HTMLElement> }) {
   const nav = useNav();
+  const item = items[index];
   const image = sized(item.backdrop || item.poster, 'w1280');
+  // The next title's picture loads while this one shows, so the change doesn't flash an empty banner.
+  useEffect(() => {
+    const next = items.length > 1 ? items[(index + 1) % items.length] : null;
+    const src = next ? sized(next.backdrop || next.poster, 'w1280') : null;
+    if (src) new Image().src = src;
+  }, [index, items]);
   const line = [item.year, item.certification].concat(item.facts).filter(Boolean).join(' · ');
   return (
-    <section class="banner">
+    <section class="banner" ref={box}>
       <div class="banner-media">
         {image && <img class="banner-art" src={image} alt="" />}
         <div class="banner-shade" />
@@ -52,6 +62,13 @@ function Banner({ session, item }: { session: Session; item: FeaturedItem }) {
             i
           </button>
         </div>
+        {items.length > 1 && (
+          <div class="banner-dots">
+            {items.map((it, i) => (
+              <span key={it.type + it.tmdbId + ':' + i} class={'banner-dot' + (i === index ? ' on' : '')} />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -85,15 +102,18 @@ export function Discover({ session }: { session: Session }) {
     switched.current = true;
     setType(t);
   };
-  const hero = data && data.featured.length ? data.featured[0] : null;
+  const featured = data ? data.featured : [];
+  const bannerBox = useRef<HTMLElement>(null);
+  const { index } = useCarousel(featured.length, bannerBox, type);
+  const hero = featured.length ? featured[index] : null;
   const image = hero ? sized(hero.backdrop || hero.poster, 'w1280') : null;
-  useBannerScroll(content, hero ? hero.title : '');
+  useBannerScroll(content, featured.length ? type : '');
   return (
     <div class="browse" data-screen="discover">
-      {image && <img class="ambient" src={sized(image, 'w300')!} alt="" />}
+      <Ambient src={sized(image, 'w300')} />
       <TopBar session={session} active="discover" over={!!hero} />
       <div class="browse-body" data-scroll-area ref={content}>
-        {hero && <Banner session={session} item={hero} />}
+        {hero && <Banner session={session} items={featured} index={index} box={bannerBox} />}
         <div class="discover-bar">
           <Segmented id="dtype" options={TYPE_OPTIONS} value={type} onPick={pick} />
           <button data-focusable data-key="dfilters" class="btn" onClick={() => nav.push(filtersScreen(session, type))}>

@@ -1,6 +1,6 @@
 import { act } from 'preact/test-utils';
 import { render } from 'preact';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app';
 import { focusElement } from '../focus';
 import { saveState, type Profile } from '../profiles';
@@ -54,6 +54,28 @@ describe('Discover', () => {
     for (let i = 0; i < sections.length; i++) {
       const tiles = sections[i].querySelectorAll('.tile');
       expect(tiles[tiles.length - 1].classList.contains('more')).toBe(true);
+    }
+  });
+
+  it('the banner goes through the featured titles like the website: every 9 s, and Right on its last button', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mount({ '/api/discover/browse?type=movie': browseFixture });
+      const shown = () => host.querySelector('.banner h1')!.textContent;
+      expect(shown()).toBe(browseFixture.featured[0].title);
+      expect(host.querySelectorAll('.banner-dot').length).toBe(2);
+      await act(async () => {
+        vi.advanceTimersByTime(9100);
+      });
+      expect(shown()).toBe(browseFixture.featured[1].title);
+      await act(async () => focusElement(host.querySelector<HTMLElement>('[data-key="dhero:details"]')!, host.querySelector('.screen-root') as HTMLElement));
+      await act(async () => {
+        window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode: 39 }));
+      });
+      expect(shown()).toBe(browseFixture.featured[0].title);
+      expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('dhero:details');
+    } finally {
+      vi.useRealTimers();
     }
   });
 

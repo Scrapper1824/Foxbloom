@@ -1,6 +1,6 @@
 import { act } from 'preact/test-utils';
 import { render } from 'preact';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app';
 import { focusElement } from '../focus';
 import { holdingMenuFocus } from '../restore';
@@ -101,6 +101,91 @@ describe('Home', () => {
     await act(async () => more.click());
     await settle();
     expect(host.querySelector('.title-page')).not.toBeNull();
+  });
+
+  describe('the banner goes through the featured titles, like the website', () => {
+    const feat = (id: number, name: string) => ({ ...title(id, name), reason: 'new' as const, play: title(id, name).play! });
+    const three = () => routeFetch({ '/api/home': home({ featured: [feat(9, 'One'), feat(10, 'Two'), feat(11, 'Three')] }), '/api/auth/status': {} }).fetchFn;
+    const shown = () => host.querySelector('.banner h1')!.textContent;
+    const dots = () => Array.prototype.map.call(host.querySelectorAll('.banner-dot'), (d: Element) => d.classList.contains('on'));
+    afterEach(() => vi.useRealTimers());
+
+    it('moves on to the next title every 9 s, back to the first after the last, with a dot for each', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true }); // the loading waits (setTimeout 0) still run
+      await mount(three());
+      expect(shown()).toBe('One');
+      expect(dots()).toEqual([true, false, false]);
+      await act(async () => {
+        vi.advanceTimersByTime(8900);
+      });
+      expect(shown()).toBe('One');
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(shown()).toBe('Two');
+      expect(host.querySelector('.banner-art')!.getAttribute('src')).toContain('/b10.jpg');
+      expect(dots()).toEqual([false, true, false]);
+      await act(async () => {
+        vi.advanceTimersByTime(9000);
+      });
+      expect(shown()).toBe('Three');
+      await act(async () => {
+        vi.advanceTimersByTime(9000);
+      });
+      expect(shown()).toBe('One');
+    });
+
+    it('a key press starts the 9 s again, so it does not change under someone using the remote', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true }); // the loading waits (setTimeout 0) still run
+      await mount(three());
+      await act(async () => {
+        vi.advanceTimersByTime(8000);
+      });
+      await press(40);
+      await act(async () => {
+        vi.advanceTimersByTime(8000);
+      });
+      expect(shown()).toBe('One');
+      await act(async () => {
+        vi.advanceTimersByTime(1100);
+      });
+      expect(shown()).toBe('Two');
+    });
+
+    it('Right on the last banner button shows the next title and Left on the first the previous; the focus stays on the button', async () => {
+      await mount(three());
+      const btn = (k: string) => host.querySelector<HTMLElement>('[data-key="' + k + '"]')!;
+      await act(async () => focusElement(btn('hero:details'), host));
+      await press(39);
+      expect(shown()).toBe('Two');
+      expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('hero:details');
+      await act(async () => focusElement(btn('hero:play'), host));
+      await press(37);
+      expect(shown()).toBe('One');
+      await press(37);
+      expect(shown()).toBe('Three');
+      expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('hero:play');
+    });
+
+    it('More info opens the title on screen', async () => {
+      const { fetchFn, calls } = routeFetch({ '/api/home': home({ featured: [feat(9, 'One'), feat(10, 'Two')] }), '/api/auth/status': {}, '/api/media/10': { ...detail, id: 10 }, '/api/play/progress/10': {} });
+      await mount(fetchFn);
+      await act(async () => focusElement(host.querySelector<HTMLElement>('[data-key="hero:details"]')!, host));
+      await press(39);
+      await act(async () => host.querySelector<HTMLElement>('[data-key="hero:details"]')!.click());
+      await settle();
+      expect(calls).toContain('/api/media/10');
+    });
+
+    it('one title: no dots and nothing moves', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true }); // the loading waits (setTimeout 0) still run
+      await mount(routeFetch({ '/api/home': home({ featured: [feat(9, 'One')] }), '/api/auth/status': {} }).fetchFn);
+      expect(host.querySelectorAll('.banner-dot').length).toBe(0);
+      await act(async () => {
+        vi.advanceTimersByTime(20000);
+      });
+      expect(shown()).toBe('One');
+    });
   });
 
   it('OK on a poster opens the title page', async () => {

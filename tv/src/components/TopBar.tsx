@@ -9,7 +9,6 @@ import { NAV_PREFIX, peekPendingFocus, setPendingFocus } from '../restore';
 import { ProfileAvatar, profilesScreen } from '../screens/Profiles';
 import { homeScreen } from '../screens/Home';
 import { libraryScreen } from '../screens/Library';
-import { searchScreen } from '../screens/Search';
 import { watchlistScreen } from '../screens/Watchlist';
 import { discoverScreen } from '../discover/Discover';
 import { requestsScreen } from '../screens/Requests';
@@ -22,11 +21,11 @@ import { ensureInvites } from './InvitePopup';
 import { unreadCount, useNotificationList } from '../notifications';
 import { BellIcon, DownloadsIcon, HistoryIcon, RequestsIcon, SettingsIcon, StatsIcon } from './icons';
 
-export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'search' | 'requests' | 'downloads' | 'history' | 'stats' | 'settings' | 'notifications';
+export type Section = 'home' | 'library' | 'watchlist' | 'discover' | 'requests' | 'downloads' | 'history' | 'stats' | 'settings' | 'notifications';
 
 export const UPDATE_NOTICE = 'A TV app update is ready — run Foxbloom TV Setup on your PC';
 
-/** Home / Library / Watchlist / Discover / Search / switch person, the Home-or-Away label, and the update notice. */
+/** Home / Library / Watchlist / Discover / switch person, the Home-or-Away label, and the update notice. */
 export function TopBar({ session, active, over, scrolled }: { session: Session; active?: Section; over?: boolean; scrolled?: boolean }) {
   const nav = useNav();
   const [info, setInfo] = useState<SessionInfo | null>(null);
@@ -53,7 +52,7 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
   const f = session.fetchFn;
   const target = (to: Section): Screen =>
     to === 'library' ? libraryScreen(session) : to === 'watchlist' ? watchlistScreen(session) : to === 'discover' ? discoverScreen(session)
-    : to === 'requests' ? requestsScreen(session) : to === 'downloads' ? downloadsScreen(session) : to === 'history' ? historyScreen(session) : to === 'stats' ? statsScreen(session) : to === 'settings' ? settingsScreen(session) : to === 'notifications' ? notificationsScreen(session) : searchScreen(session);
+    : to === 'requests' ? requestsScreen(session) : to === 'downloads' ? downloadsScreen(session) : to === 'history' ? historyScreen(session) : to === 'stats' ? statsScreen(session) : to === 'settings' ? settingsScreen(session) : notificationsScreen(session);
   const go = (to: Section) => {
     if (to === active) return;
     // Home is the base under the other sections, so Back from them lands on Home.
@@ -92,7 +91,6 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
         {tab('library', 'Library')}
         {tab('watchlist', 'Watchlist')}
         {tab('discover', 'Discover')}
-        {tab('search', 'Search')}
         {info && (info.role === 'admin' || info.needsApproval) && icon('requests', 'Requests', <RequestsIcon />)}
         {info && icon('downloads', 'Downloads', <DownloadsIcon />)}
         {info && icon('history', 'History', <HistoryIcon />)}

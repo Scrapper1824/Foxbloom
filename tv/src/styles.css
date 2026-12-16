@@ -196,12 +196,6 @@ p { color: var(--muted); font-size: 28px; }
 .ep-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ep-status { color: var(--muted); font-size: 24px; }
 
-/* 8px of room each side for the focus ring (the page clips anything outside it); the negative margin keeps it lined up. */
-.search-body { display: flex; padding: 0 8px 54px; margin: 0 -8px; }
-.search-body > * + * { margin-left: 24px; }
-.search-left { width: 1010px; flex: none; }
-.search-left .field { width: 100%; }
-.search-results { flex: 1; min-width: 0; } /* min-width 0: else the row's track makes the pane as wide as all its tiles and nothing scrolls */
 .change-server { margin-top: 32px; }
 
 /* Task 10: the player. AVPlay draws the video under the web page, so everything behind the player is see-through. */
@@ -281,12 +275,13 @@ html.video-on, html.video-on body { background: transparent; }
 .topbar.over + .browse-body { margin-top: 69px; } /* 69px = the floating bar's height below its 54px top padding (the nav row): change together with .topbar / .topbar.over, and the two rules below */
 .topbar.over + .browse-body .banner { height: 489px; }
 .topbar.over + .browse-body .banner-text { height: 489px; padding-top: 70px; } /* 70px: 16px below the floating bar */
-/* Discover: the banner grows by the tab bar at its top (70px) and a 30px gap, so the title block keeps its room. */
-.banner.with-bar { height: 658px; }
-.banner.with-bar > .banner-text { height: 658px; }
-.banner.with-bar .banner-media { height: 720px; }
-.topbar.over + .browse-body .banner.with-bar { height: 589px; }
-.topbar.over + .browse-body .banner.with-bar > .banner-text { height: 589px; }
+/* Discover: the tab bar sits at the top of the banner, 16px under the menu like Library's bar (8px padding here + the page's 8px), and the
+   banner grows by the bar (70px) and a 30px gap below it, so the title block keeps its room. */
+.banner.with-bar { height: 596px; }
+.banner.with-bar > .banner-text { height: 596px; }
+.banner.with-bar .banner-media { height: 658px; }
+.topbar.over + .browse-body .banner.with-bar { height: 527px; }
+.topbar.over + .browse-body .banner.with-bar > .banner-text { height: 527px; padding-top: 11px; } /* 11px: lines up with Library's bar (that page's menu row is 3px taller than the floating one's 69px) */
 .topbar.over.scrolled { background: rgb(7, 7, 10); box-shadow: 0 1px 0 var(--glass-edge), 0 12px 32px rgba(0, 0, 0, 0.4); } /* a page has scrolled under the bar: solid, since white list text showed through even at 94% */
 .topbar.over { position: absolute; top: 0; left: 0; z-index: 2; width: 1920px; padding: 54px 96px 0; background: transparent; }
 /* A small copy of the artwork, scaled up to cover (so soft by itself, no blur filter), behind everything on its own layer. Never animated. */

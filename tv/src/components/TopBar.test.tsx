@@ -44,7 +44,7 @@ describe('TopBar', () => {
 
   it('lists Home, Library, Watchlist, Discover and Search in that order', async () => {
     await mount('library');
-    expect(navBtns().map((b) => b.textContent)).toEqual(['Home', 'Library', 'Watchlist', 'Discover', 'Search']);
+    expect(navBtns().map((b) => b.textContent)).toEqual(['Home', 'Library', 'Watchlist', 'Discover']);
     expect(host.querySelector('.nav-btn.current')!.textContent).toBe('Library');
   });
 

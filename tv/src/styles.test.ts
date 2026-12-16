@@ -93,13 +93,8 @@ describe('scrolling area under a floating menu bar', () => {
     expect(px('.topbar.over + .browse-body .banner.with-bar > .banner-text', 'height')).toBe(px('.topbar.over + .browse-body .banner.with-bar', 'height'));
     expect(px('.topbar.over + .browse-body .banner.with-bar', 'height') + shift).toBe(px('.banner.with-bar', 'height'));
     expect(px('.banner.with-bar', 'height')).toBeGreaterThan(px('.banner', 'height'));
-  });
-});
-
-describe('flex columns that hold scrolling rows', () => {
-  it('lets the Search results pane shrink to its width, so its rows clip and slide instead of widening the pane', () => {
-    const i = css.indexOf('\n.search-results {');
-    expect(css.slice(i, css.indexOf('}', i))).toContain('min-width: 0');
+    // The bar sits as far under the menu as Library's (measured on the emulator: both at y 142).
+    expect(px('.topbar.over + .browse-body .banner.with-bar > .banner-text', 'padding-top')).toBe(11);
   });
 });
 
@@ -171,9 +166,6 @@ describe('scrolling areas reach the bottom of the screen', () => {
     ['.browse-body', '.request-body'].forEach((sel) => expect(body(sel)).toMatch(/padding-bottom: 54px/));
     // The title page's own bottom room comes from its content: padding on the box itself does not extend the scroll range.
     expect(body('.title-page')).not.toMatch(/padding-bottom/);
-  });
-  it('keeps the bottom room on Search, whose own padding rule would otherwise reset it', () => {
-    expect(body('.search-body')).toMatch(/padding: 0 8px 54px;/);
   });
 });
 

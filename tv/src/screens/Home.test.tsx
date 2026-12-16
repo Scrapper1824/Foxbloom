@@ -261,12 +261,12 @@ describe('Home', () => {
     await mount(fetchFn);
     const navBtn = (t: string) => (Array.prototype.slice.call(host.querySelectorAll('.nav-btn')) as HTMLElement[]).filter((b) => b.textContent === t)[0];
     await act(async () => {
-      focusElement(navBtn('Search'), host);
+      focusElement(navBtn('Library'), host);
     });
     await press(13);
     await settle();
-    expect(host.querySelector('.search-body')).not.toBeNull();
-    expect(host.querySelector('.focused')).toBe(navBtn('Search'));
+    expect(host.querySelector('.page-bar')).not.toBeNull();
+    expect(host.querySelector('.focused')).toBe(navBtn('Library'));
     await act(async () => {
       focusElement(navBtn('Home'), host);
     });

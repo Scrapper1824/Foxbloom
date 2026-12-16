@@ -1162,7 +1162,8 @@ a.hero-round:hover { text-decoration: none; }
   .page.title-page { padding-top: 0; }
   .title-hero { padding-top: 40px; }
   .title-hero-inner { flex-direction: column; align-items: flex-start; }
-  .title-hero-inner > .poster { width: 128px; }
+  /* Stacked above the title on a phone: it scrolls with the page (sticky, it slid over the title as you scrolled). */
+  .title-hero-inner > .poster { width: 128px; position: static; }
   .manage-spacer { display: none; }
   /* Discover search: tabs on their own line, then search box + Filters + Search on one line. */
   .search-bar .segmented { flex-basis: 100%; }
@@ -1864,10 +1865,11 @@ select.input option { background: #18181b; }
 
 /* Segmented: one pill, two or more halves. */
 .segmented, .hero-top .segmented { display: inline-flex; gap: 2px; padding: 3px; border: none; border-radius: 12px; background: rgba(0, 0, 0, 0.3); box-shadow: inset 0 0 0 1px var(--line); }
-.segmented button, .hero-top .segmented button { height: 28px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--faint); }
+/* min-height, not height: a label too long for the screen (a phone, large text) wraps inside its half instead of spilling out. */
+.segmented button, .hero-top .segmented button { min-height: 28px; height: auto; padding: 4px 12px; line-height: 1.25; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--faint); }
 .segmented button:hover { color: var(--text); }
 .segmented button.on, .hero-top .segmented button.on { color: var(--text); background: var(--fill-active); box-shadow: inset 0 0 0 1px var(--line-strong), 0 2px 8px -2px rgba(0, 0, 0, 0.5); }
-.segmented.small button { height: 24px; padding: 0 10px; font-size: 12px; }
+.segmented.small button { min-height: 24px; padding: 3px 10px; font-size: 12px; }
 .filter-pills { border-radius: 12px; }
 .hero-top .segmented, .hero-top .input { background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-edge); }
 .hero-top .input { border-radius: var(--r-ctl); }

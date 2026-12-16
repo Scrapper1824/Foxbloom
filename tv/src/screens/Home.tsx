@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { Ambient } from '../components/Ambient';
+import { bannerTextClass } from '../components/banner';
 import { useCarousel } from '../components/useCarousel';
 import { focusElement } from '../focus';
 import { useNav, type Nav, type Screen } from '../app';
@@ -24,6 +25,9 @@ export function homeScreen(profile: Session['profile'], fetchFn?: FetchFn, exist
   const actions = new ActionState();
   return { name: 'home', render: () => <Home session={session} actions={actions} /> };
 }
+
+/** Under the Resume / Start over buttons: where the other choices went. */
+export const HOLD_HINT = 'Hold OK on the tile to go to the title or remove it';
 
 const playItem = (title: string, p: PlayTarget) => ({ kind: p.kind, id: p.id, title: title, label: p.label });
 
@@ -50,14 +54,27 @@ function continueTile(nav: Nav, session: Session, actions: ActionState, c: Conti
     : [c.label ? shortEp(c.label) : null, c.minutesLeft ? c.minutesLeft + ' min left' : null].filter(Boolean).join(' · ');
   const play = () => openPlayer(nav, session, playItem(c.title, c));
   const episode = c.label ? ' ' + shortEp(c.label) : '';
-  // OK asks what to do (the remote's Play key still plays at once).
+  // OK: Resume or Start over when there's a place to resume from, otherwise it plays. Holding OK: Go to title or Remove.
+  // The remote's Play key still plays at once.
+  const resumable = !!c.resume && !c.upNext;
   const ask = () =>
     nav.push(
       choiceScreen({
         title: c.title,
         message: c.episodeTitle || undefined,
         choices: [
-          { label: (c.resume && !c.upNext ? 'Resume' : 'Play') + episode, onPick: play },
+          { label: 'Resume' + episode, onPick: play },
+          { label: 'Start over', onPick: () => openPlayer(nav, session, Object.assign(playItem(c.title, c), { fromStart: true })) },
+        ],
+        hint: HOLD_HINT,
+      }),
+    );
+  const more = () =>
+    nav.push(
+      choiceScreen({
+        title: c.title,
+        message: c.episodeTitle || undefined,
+        choices: [
           { label: 'Go to title', onPick: () => nav.push(titleScreen(session, c.mediaId)) },
           { label: 'Remove from Continue watching', danger: true, onPick: () => {
               actions.refocus = { index: index, mediaId: c.mediaId };
@@ -78,8 +95,9 @@ function continueTile(nav: Nav, session: Session, actions: ActionState, c: Conti
     sub: sub,
     image: sized(c.still || c.backdrop || c.poster, c.still ? 'w300' : 'w780'),
     progress: !c.upNext && c.duration > 0 ? c.position / c.duration : undefined,
-    onSelect: ask,
+    onSelect: resumable ? ask : play,
     onPlay: play,
+    onHold: more,
   };
 }
 
@@ -129,7 +147,7 @@ function Banner({ heroes, index, session, box }: { heroes: HeroData[]; index: nu
         {hero.image && <img class="banner-art" src={hero.image} alt="" />}
         <div class="banner-shade" />
       </div>
-      <div class="banner-text">
+      <div class={bannerTextClass(hero.title)}>
         {hero.kicker && <p class="banner-kicker">{hero.kicker}</p>}
         <h1>{hero.title}</h1>
         {hero.line && <p class="banner-line">{hero.line}</p>}

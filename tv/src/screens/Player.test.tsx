@@ -1,4 +1,5 @@
 import { act } from 'preact/test-utils';
+import type { PlayItem } from '../types';
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -139,7 +140,7 @@ describe('Player', () => {
   });
 
   /** A screen that opens the player straight away, so Back has somewhere to go. */
-  const mount = async (fetchFn: FetchFn, player: FakePlayer, withInvites = false) => {
+  const mount = async (fetchFn: FetchFn, player: FakePlayer, withInvites = false, item: PlayItem = { kind: 'movie', id: 5, title: 'The Movie' }) => {
     saveState({ servers: { publicUrl: 'https://pub.test', localUrls: [] }, profiles: [profile] });
     const session = new Session(profile, fetchFn);
     if (withInvites) ensureInvites(session);
@@ -147,7 +148,7 @@ describe('Player', () => {
     function Launcher() {
       const nav = useNav();
       useEffect(() => {
-        if (!pushed) nav.push(playerScreen(session, { kind: 'movie', id: 5, title: 'The Movie' }, () => player));
+        if (!pushed) nav.push(playerScreen(session, item, () => player));
         pushed = true;
       }, []);
       return <p>Launcher</p>;
@@ -161,6 +162,22 @@ describe('Player', () => {
   const starts = (calls: Call[]) => calls.filter((c) => c.path === '/api/play/movie/5/start');
 
   const clockText = () => host.querySelector('.player-clock')!.textContent;
+
+  it('starts where it was left, or at the beginning for Start over', async () => {
+    const resumeAt = { ...info, position: 300 };
+    const f = playFetch({ mode: 'direct', url: '/api/play/direct/movie/5', reason: 'ok', streamToken: 'st1' }, { info: resumeAt });
+    const p = new FakePlayer();
+    await mount(f.fetchFn, p);
+    expect(starts(f.calls)[0].body.startAt).toBe(300);
+    act(() => {
+      render(null, host);
+    });
+    const g = playFetch({ mode: 'direct', url: '/api/play/direct/movie/5', reason: 'ok', streamToken: 'st1' }, { info: resumeAt });
+    const q = new FakePlayer();
+    await mount(g.fetchFn, q, false, { kind: 'movie', id: 5, title: 'The Movie', fromStart: true });
+    expect(starts(g.calls)[0].body.startAt).toBe(0);
+    expect(q.opens[0].startAt).toBe(0);
+  });
 
   it('Right on the bar jumps 10 s once you stop pressing, and stays there', async () => {
     const f = playFetch({ mode: 'direct', url: '/api/play/direct/movie/5', reason: 'ok', streamToken: 'st1' });

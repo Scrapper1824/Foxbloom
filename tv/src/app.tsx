@@ -4,6 +4,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import { focusElement, focusFirst, moveFocus } from './focus';
 import { holdingMenuFocus, peekPendingFocus, setPendingFocus, takePendingFocus, takeRestored } from './restore';
 import { keyFromEvent } from './remote';
+import { createOkHold } from './hold';
 import { androidBridge } from './platform';
 import { OverlayHost } from './overlay';
 
@@ -97,6 +98,7 @@ export function App({ initial }: { initial: Screen }) {
   }, [top, confirmExit]);
 
   useEffect(() => {
+    const okHold = createOkHold();
     function onKey(e: KeyboardEvent) {
       // A focused text field keeps its keys (typing, Backspace, arrows, Enter); Back/Esc just leaves the field.
       const t = e.target as HTMLElement | null;
@@ -120,7 +122,8 @@ export function App({ initial }: { initial: Screen }) {
         if (asking) exitApp();
         else {
           const f = root.querySelector<HTMLElement>('.focused');
-          if (f) f.click();
+          // A tile with a second action (Continue watching) waits to see if OK is held; repeats of a held OK do nothing.
+          if (!okHold.down(f) && f) f.click();
         }
       } else if (k.key === 'play' || k.key === 'playpause') {
         // Tiles that can play handle this themselves.
@@ -131,8 +134,16 @@ export function App({ initial }: { initial: Screen }) {
         if (!asking) moveFocus(k.key, root);
       }
     }
+    function onKeyUp(e: KeyboardEvent) {
+      const k = keyFromEvent(e);
+      if (k && k.key === 'ok') okHold.up();
+    }
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [nav]);
 
   return (

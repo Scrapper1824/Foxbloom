@@ -8,6 +8,8 @@ export interface ChoiceOptions {
   choices: { label: string; danger?: boolean; onPick: () => void }[];
   /** Which choice starts focused (default the first). */
   focus?: number;
+  /** A small line under the buttons. */
+  hint?: string;
 }
 
 /** A small dialog: a title, an optional message and one full-width button per choice. Picking closes it, then runs the choice; Back closes it.
@@ -16,7 +18,7 @@ export interface ChoiceOptions {
  * focus saved). Callers must not touch state of the dialog from `onPick`, and tests need `settle()` after a pick. */
 export const choiceScreen = (opts: ChoiceOptions): Screen => ({ name: 'choice', render: () => <Choice {...opts} /> });
 
-function Choice({ title, message, choices, focus }: ChoiceOptions) {
+function Choice({ title, message, choices, focus, hint }: ChoiceOptions) {
   const nav = useNav();
   const root = useRef<HTMLDivElement>(null);
   // Effects run after App has put the focus on the first button, so this one wins.
@@ -46,6 +48,7 @@ function Choice({ title, message, choices, focus }: ChoiceOptions) {
             {c.label}
           </button>
         ))}
+        {hint && <p class="choice-hint">{hint}</p>}
       </div>
     </div>
   );

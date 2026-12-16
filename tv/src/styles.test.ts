@@ -78,11 +78,14 @@ describe('scrolling area under a floating menu bar', () => {
     return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
   };
   const px = (sel: string, prop: string) => Number((new RegExp(prop + ': (\\d+)px').exec(body(sel)) || [])[1]);
-  it('starts the area below the bar and shifts the banner up by the same amount, so nothing moves and rows never sit under the menu', () => {
+  it('starts the area below the bar and shifts the banner up by the same amount, so nothing moves, rows never sit under the menu and the banner text stays between them', () => {
     const shift = px('.topbar.over + .browse-body', 'margin-top');
     expect(shift).toBeGreaterThan(0);
     expect(px('.topbar.over + .browse-body .banner', 'height') + shift).toBe(px('.banner', 'height'));
-    expect(px('.topbar.over + .browse-body .banner-text', 'padding-top') + shift).toBe(170);
+    // The banner's text fills the banner and sits on its bottom edge, starting no higher than 16px under the bar (54px top padding + 69px row).
+    expect(px('.topbar.over + .browse-body .banner-text', 'height')).toBe(px('.topbar.over + .browse-body .banner', 'height'));
+    expect(px('.banner-text', 'height')).toBe(px('.banner', 'height'));
+    expect(px('.topbar.over + .browse-body .banner-text', 'padding-top') + shift).toBe(54 + 69 + 16);
   });
 });
 

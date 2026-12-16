@@ -220,6 +220,7 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   const nav = useNav();
   // A party starts where the party is, paused: its state says when to play.
   const first = useRef<{ at: number; play: boolean } | undefined>(undefined);
+  if (!party && item.fromStart && !first.current) first.current = { at: 0, play: true };
   if (party && !first.current) first.current = { at: Math.min(Math.max(0, expectedPosition(party.state, party.clock.now())), Math.max(0, info.duration - 0.5)), play: false };
   const pb = usePlayback(
     session,

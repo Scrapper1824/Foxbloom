@@ -12,6 +12,8 @@ export interface TileData {
   onSelect: () => void;
   /** The remote's Play key. */
   onPlay?: () => void;
+  /** OK held down (a second menu); with it, a short OK press acts on release. */
+  onHold?: () => void;
   /** Draw a "See all" tile instead of a poster. */
   more?: boolean;
 }
@@ -33,7 +35,8 @@ export function PosterTile({ tile, rowId, index, wide, x, y }: { tile: TileData;
       class={'tile' + (wide ? ' wide' : '') + (tile.more ? ' more' : '')}
       style={{ left: x + 'px', top: y + 'px' }}
       onClick={tile.onSelect}
-      {...({ onFoxPlay: tile.onPlay } as Record<string, unknown>)}
+      data-hold={tile.onHold ? '' : undefined}
+      {...({ onFoxPlay: tile.onPlay, onFoxHold: tile.onHold } as Record<string, unknown>)}
     >
       {tile.more ? (
         <span class="tile-art">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { bannerTextClass } from '../components/banner';
 import type { RefObject } from 'preact';
 import { Ambient } from '../components/Ambient';
 import { useCarousel } from '../components/useCarousel';
@@ -42,7 +43,7 @@ function Banner({ session, items, index, box }: { session: Session; items: Featu
         {image && <img class="banner-art" src={image} alt="" />}
         <div class="banner-shade" />
       </div>
-      <div class="banner-text">
+      <div class={bannerTextClass(item.title)}>
         <h1>{item.title}</h1>
         {line && <p class="banner-line">{line}</p>}
         <p class="banner-overview">{item.overview}</p>

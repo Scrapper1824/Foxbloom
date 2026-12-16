@@ -1,4 +1,5 @@
 import { act } from 'preact/test-utils';
+import { HOLD_MS } from '../hold';
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app';
@@ -10,7 +11,7 @@ import type { FetchFn } from '../connection';
 import type { HomeData, PlayableTitle } from '../types';
 import { Session } from '../session';
 import { ActionState } from './actionState';
-import { Home, homeScreen } from './Home';
+import { HOLD_HINT, Home, homeScreen } from './Home';
 
 const profile: Profile = { userId: 1, username: 'ann', token: 'tok1', pin: null, failedPins: 0, lockedUntil: 0 };
 const title = (id: number, name: string, extra: Partial<PlayableTitle> = {}): PlayableTitle => ({
@@ -71,10 +72,21 @@ describe('Home', () => {
     });
     await settle();
   };
+  const key = (type: string, keyCode: number) => window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { keyCode }));
   const press = (keyCode: number) =>
     act(async () => {
-      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { keyCode }));
+      key('keydown', keyCode);
+      key('keyup', keyCode);
     });
+  /** OK held down long enough for the tile's second menu, then let go. */
+  const hold = async () => {
+    await act(async () => {
+      key('keydown', 13);
+      await new Promise((r) => setTimeout(r, HOLD_MS + 50));
+      key('keyup', 13);
+    });
+    await settle();
+  };
   const rowTitles = () => Array.prototype.slice.call(host.querySelectorAll('.row-title')).map((e: Element) => e.textContent);
 
   it('shows Continue watching first and a hero for its first item', async () => {
@@ -290,15 +302,15 @@ describe('Home', () => {
     const labels = () => (Array.prototype.slice.call(host.querySelectorAll('.choice-btn')) as HTMLElement[]).map((b) => b.textContent);
     const routes = { '/api/auth/status': {}, '/api/media/7': { ...detail, id: 7 }, '/api/play/progress/7': {} };
 
-    it('OK opens a dialog: Resume (focused), Go to title, Remove from Continue watching', async () => {
+    it('OK opens a dialog: Resume (focused) and Start over, with a hint about holding OK', async () => {
       const rf = routeFetch({ '/api/home': home(), ...routes });
       await mount(rf.fetchFn);
       await focusTile('continue:0');
       await press(13);
       await settle();
-      expect(labels()).toEqual(['Resume S1 E5', 'Go to title', 'Remove from Continue watching']);
+      expect(labels()).toEqual(['Resume S1 E5', 'Start over']);
       expect(host.querySelector('.choice-btn.focused')!.textContent).toBe('Resume S1 E5');
-      expect(host.querySelector('.choice-btn.danger')!.textContent).toBe('Remove from Continue watching');
+      expect(host.querySelector('.choice-hint')!.textContent).toBe(HOLD_HINT);
       expect(rf.calls.filter((c) => c.indexOf('/api/play') === 0 && c.indexOf('progress') < 0).length).toBe(0);
     });
 
@@ -314,7 +326,7 @@ describe('Home', () => {
       expect(rf.calls).toContain('/api/play/episode/70/info');
     });
 
-    it('Go to title opens the title page', async () => {
+    it('Start over plays it from the beginning', async () => {
       const rf = routeFetch({ '/api/home': home(), ...routes });
       await mount(rf.fetchFn);
       await focusTile('continue:0');
@@ -322,6 +334,41 @@ describe('Home', () => {
       await settle();
       await act(async () => {
         (host.querySelectorAll('.choice-btn')[1] as HTMLElement).click();
+      });
+      await settle();
+      expect(host.querySelector('.player')).not.toBeNull();
+      expect(rf.calls).toContain('/api/play/episode/70/info');
+    });
+
+    it('an Up next tile plays at once on OK', async () => {
+      const upNext = { ...home().continue[0], resume: false, upNext: true, position: 0, label: 'S01E06' };
+      const rf = routeFetch({ '/api/home': home({ continue: [upNext] }), ...routes });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await press(13);
+      await settle();
+      expect(host.querySelector('.choice-btn')).toBeNull();
+      expect(rf.calls).toContain('/api/play/episode/70/info');
+    });
+
+    it('holding OK opens the other dialog: Go to title and Remove from Continue watching', async () => {
+      const rf = routeFetch({ '/api/home': home(), ...routes });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await hold();
+      expect(labels()).toEqual(['Go to title', 'Remove from Continue watching']);
+      expect(host.querySelector('.choice-btn.focused')!.textContent).toBe('Go to title');
+      expect(host.querySelector('.choice-btn.danger')!.textContent).toBe('Remove from Continue watching');
+      expect(host.querySelector('.player')).toBeNull();
+    });
+
+    it('Go to title opens the title page', async () => {
+      const rf = routeFetch({ '/api/home': home(), ...routes });
+      await mount(rf.fetchFn);
+      await focusTile('continue:0');
+      await hold();
+      await act(async () => {
+        (host.querySelectorAll('.choice-btn')[0] as HTMLElement).click();
       });
       await settle();
       expect(host.querySelector('.title-page')).not.toBeNull();
@@ -337,10 +384,9 @@ describe('Home', () => {
       });
       await mount(rf.fetchFn);
       await focusTile('continue:0');
-      await press(13);
-      await settle();
+      await hold();
       await act(async () => {
-        (host.querySelectorAll('.choice-btn')[2] as HTMLElement).click();
+        (host.querySelectorAll('.choice-btn')[1] as HTMLElement).click();
       });
       await settle();
       expect(rf.requests.filter((r) => r.method === 'DELETE').map((r) => r.path)).toEqual(['/api/continue/7']);
@@ -375,12 +421,11 @@ describe('Home', () => {
   describe('after a removal from Continue watching', () => {
     const second = { ...home().continue[0], mediaId: 8, id: 80, title: 'Second', label: 'S02E01' };
     const third = { ...home().continue[0], mediaId: 9, id: 90, title: 'Third', label: 'S03E01' };
-    const removeTile = async (k: string, choice = 2) => {
+    const removeTile = async (k: string, choice = 1) => {
       await act(async () => {
         focusElement(host.querySelector('[data-key="' + k + '"]') as HTMLElement, host);
       });
-      await press(13);
-      await settle();
+      await hold();
       await act(async () => {
         (host.querySelectorAll('.choice-btn')[choice] as HTMLElement).click();
       });

@@ -108,6 +108,8 @@ export interface PlayItem {
   id: number;
   title: string;
   label?: string | null;
+  /** Start at the beginning, not where it was left (Start over). */
+  fromStart?: boolean;
 }
 
 /** "S01E05" -> "S1 E5". */

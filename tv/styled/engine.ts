@@ -6,7 +6,7 @@ import type { StyledEngine, StyledFactory, StyledOptions } from '../src/player/s
 
 const factory: StyledFactory = {
   create(o: StyledOptions): StyledEngine {
-    const jassub = new JASSUB({ canvas: o.canvas, subUrl: o.subUrl, fonts: o.fonts, maxRenderHeight: 720 });
+    const jassub = new JASSUB({ canvas: o.canvas, subContent: o.subContent, fonts: o.fonts, maxRenderHeight: 720 });
     let ready = false;
     jassub.ready.then(
       () => {

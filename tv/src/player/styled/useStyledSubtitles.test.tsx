@@ -19,14 +19,26 @@ const info: PlayInfo = {
   audio: [], subtitles: [track(2, true), track(3, true), track(4, false)], segments: {}, position: 0, next: null, hasFonts: true,
 };
 
-/** Only what the hook uses: the font list and stream URLs with the token. */
-function fakeSession(fonts: string[] | Error = ['A B.ttf']) {
+const ASS = '[Script Info]\nScriptType: v4.00+\n';
+
+/**
+ * Only what the hook uses: the font list, the subtitle fetch and stream URLs with the token. `sub`: the subtitle's
+ * text, an HTTP status to fail with, an error (the network), or a promise the test settles.
+ */
+function fakeSession(fonts: string[] | Error = ['A B.ttf'], sub: string | number | Error | Promise<string> = ASS) {
   const get = vi.fn((path: string) => (fonts instanceof Error ? Promise.reject(fonts) : Promise.resolve(fonts)));
+  const fetchFn = vi.fn((url: string) => {
+    if (sub instanceof Error) return Promise.reject(sub);
+    if (typeof sub === 'number') return Promise.resolve({ ok: false, status: sub, json: () => Promise.resolve({}), text: () => Promise.resolve('') });
+    const text = typeof sub === 'string' ? Promise.resolve(sub) : sub;
+    return text.then((t) => ({ ok: true, status: 200, json: () => Promise.resolve({}), text: () => Promise.resolve(t) }));
+  });
   const session = {
     get,
+    fetchFn,
     streamUrl: (url: string, token: string | undefined) => 'http://srv' + url + '?st=' + token,
   } as unknown as Session;
-  return { session, get };
+  return { session, get, fetchFn };
 }
 
 interface FakeEngine extends StyledEngine {
@@ -133,8 +145,8 @@ afterEach(() => {
 });
 
 describe('useStyledSubtitles', () => {
-  it('starts one engine with the ASS and font URLs carrying the stream token, and hides the text once it has drawn', async () => {
-    const { session, get } = fakeSession(['A B.ttf']);
+  it('starts one engine with the fetched ASS and font URLs carrying the stream token, and hides the text once it has drawn', async () => {
+    const { session, get, fetchFn } = fakeSession(['A B.ttf'], 'the ass');
     const f = fakeFactory();
     const pb = fakePlayback();
     const props = { session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load };
@@ -143,7 +155,8 @@ describe('useStyledSubtitles', () => {
     expect(get).toHaveBeenCalledWith('/api/play/movie/5/fonts');
     expect(f.engines).toHaveLength(1);
     const e = f.engines[0];
-    expect(e.opts.subUrl).toBe('http://srv/api/play/movie/5/subtitle/2?st=tok');
+    expect(fetchFn).toHaveBeenCalledWith('http://srv/api/play/movie/5/subtitle/2?st=tok');
+    expect(e.opts.subContent).toBe('the ass');
     expect(e.opts.fonts).toEqual(['http://srv/api/play/movie/5/fonts/A%20B.ttf?st=tok']);
     expect(e.opts.canvas).toBe(canvases()[0]);
     expect(subsShown()).toBe(true);
@@ -231,7 +244,8 @@ describe('useStyledSubtitles', () => {
 
   it('switching tracks destroys the first engine before the second is made, on a new canvas', async () => {
     const f = fakeFactory();
-    const props = { session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load };
+    const s = fakeSession();
+    const props = { session: s.session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load };
     show(props);
     await wait(0);
     const first = canvases()[0];
@@ -239,7 +253,8 @@ describe('useStyledSubtitles', () => {
     expect(f.engines[0].destroyed).toBe(1);
     await wait(0);
     expect(f.engines).toHaveLength(2);
-    expect(f.engines[1].opts.subUrl).toBe('http://srv/api/play/movie/5/subtitle/3?st=tok');
+    expect(s.fetchFn).toHaveBeenLastCalledWith('http://srv/api/play/movie/5/subtitle/3?st=tok');
+    expect(f.engines[1].opts.subContent).toBe(ASS);
     expect(canvases()).toHaveLength(1);
     expect(f.engines[1].opts.canvas).not.toBe(first);
     expect(f.engines[1].opts.canvas).toBe(canvases()[0]);
@@ -270,11 +285,13 @@ describe('useStyledSubtitles', () => {
     expect(f.engines).toHaveLength(0);
   });
 
-  it('an engine not ready after 10 s counts as failed: text stays, and no engine is tried again', async () => {
+  it('an engine not ready 30 s after it was made counts as failed: text stays, and no engine is tried again', async () => {
     const f = fakeFactory();
     const props = { session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load };
     show(props);
-    await wait(9999);
+    await wait(0);
+    expect(f.engines).toHaveLength(1);
+    await wait(29999);
     expect(f.engines[0].destroyed).toBe(0);
     await wait(1);
     expect(f.engines[0].destroyed).toBe(1);
@@ -284,6 +301,62 @@ describe('useStyledSubtitles', () => {
     show(Object.assign({}, props, { order: 3 }));
     await wait(100);
     expect(f.engines).toHaveLength(1);
+  });
+
+  it('an engine that takes 25 s to get ready (fonts arriving over slow Wi-Fi) still draws', async () => {
+    const f = fakeFactory();
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    const e = f.engines[0];
+    await wait(25000);
+    e.resolveReady();
+    await wait(20);
+    expect(e.destroyed).toBe(0);
+    expect(styledBroken()).toBe(false);
+    expect(e.renders.length).toBeGreaterThan(0);
+    expect(subsShown()).toBe(false);
+    await wait(10000); // the start limit is over once ready
+    expect(e.destroyed).toBe(0);
+    expect(subsShown()).toBe(false);
+  });
+
+  it('a slow subtitle fetch (the server extracting it) does not count towards the engine start limit', async () => {
+    let arrive: (t: string) => void = () => {};
+    const f = fakeFactory();
+    show({ session: fakeSession(['A B.ttf'], new Promise<string>((res) => (arrive = res))).session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(40000);
+    expect(f.engines).toHaveLength(0);
+    expect(styledBroken()).toBe(false);
+    arrive('late ass');
+    await wait(0);
+    expect(f.engines[0].opts.subContent).toBe('late ass');
+    f.engines[0].resolveReady();
+    await wait(20);
+    expect(subsShown()).toBe(false);
+  });
+
+  for (const sub of [500, new Error('offline')]) {
+    it('a subtitle that fails to arrive (' + (typeof sub === 'number' ? 'HTTP ' + sub : 'network') + ') falls back to text, making no engine', async () => {
+      const f = fakeFactory();
+      show({ session: fakeSession(['A B.ttf'], sub).session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+      await wait(0);
+      expect(f.engines).toHaveLength(0);
+      expect(styledBroken()).toBe(true);
+      expect(canvases()).toHaveLength(0);
+      expect(subsShown()).toBe(true);
+    });
+  }
+
+  it('leaving while the subtitle is still arriving makes no engine and does not count as failed', async () => {
+    let arrive: (t: string) => void = () => {};
+    const f = fakeFactory();
+    show({ session: fakeSession(['A B.ttf'], new Promise<string>((res) => (arrive = res))).session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    act(() => render(null, host));
+    arrive(ASS);
+    await wait(1000);
+    expect(f.engines).toHaveLength(0);
+    expect(styledBroken()).toBe(false);
   });
 
   it('an engine that fails to start: text stays, and a later track change does not try again', async () => {
@@ -370,6 +443,32 @@ describe('useStyledSubtitles', () => {
     expect(styledBroken()).toBe(true);
     expect(e.destroyed).toBe(1);
     expect(subsShown()).toBe(true);
+  });
+
+  it('time spent reading the player (a blocking bridge call) does not count as render time', async () => {
+    // Each read of the player's time blocks for 300 ms; renders take 10 ms. Counted with the read, every render
+    // would average over 250 ms and be too slow.
+    const f = fakeFactory(10);
+    const pb = fakePlayback();
+    let blocked = 0;
+    const now = performance.now.bind(performance);
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now() + blocked);
+    pb.liveTime = () => {
+      blocked += 300;
+      pb.at += 0.02;
+      return pb.at;
+    };
+    try {
+      show({ session: fakeSession().session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load });
+      await wait(0);
+      f.engines[0].resolveReady();
+      await wait(3000);
+      expect(f.engines[0].renders.length).toBeGreaterThan(50);
+      expect(styledBroken()).toBe(false);
+      expect(subsShown()).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   for (const ms of [60, 90]) {

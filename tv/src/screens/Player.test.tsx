@@ -9,7 +9,7 @@ import { Session } from '../session';
 import type { FetchFn } from '../connection';
 import type { TvPlayer } from '../player/types';
 import { resetStyledForTests } from '../player/styled/load';
-import type { StyledFactory } from '../player/styled/types';
+import type { StyledFactory, StyledOptions } from '../player/styled/types';
 import { playerScreen } from './Player';
 import { ensureInvites, stopInvites } from '../components/InvitePopup';
 import { sharedNotifications } from '../notifications';
@@ -526,9 +526,13 @@ describe('Player', () => {
     });
     let ready: () => void = () => {};
     let renderFails = false;
+    let created: StyledOptions[] = [];
     const factory: StyledFactory = {
-      create: () => ({
-        ready: new Promise<void>((res) => (ready = res)),
+      create: (o) => ({
+        ready: new Promise<void>((res) => {
+          created.push(o);
+          ready = res;
+        }),
         render: () => (renderFails ? Promise.reject(new Error('worker died')) : Promise.resolve()),
         destroy: () => {},
       }),
@@ -540,6 +544,7 @@ describe('Player', () => {
       vi.useFakeTimers({ toFake: [...FAKED, 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
       resetStyledForTests();
       renderFails = false;
+      created = [];
       const win = window as StyledWin;
       win.OffscreenCanvas = function OffscreenCanvas() {};
       canvasProto.transferControlToOffscreen = function () {};
@@ -557,10 +562,13 @@ describe('Player', () => {
     /** The player with an English text track whose plain-text cue covers the first 20 minutes, its engine started. */
     const start = async () => {
       const f = playFetch({ mode: 'direct', url: '/api/play/direct/movie/5', reason: 'ok', streamToken: 'st1' }, { info: subInfo });
+      const text = (body: string) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}), text: () => Promise.resolve(body) });
       const fetchFn: FetchFn = (url, init) =>
         url.indexOf('/subtitle/2?format=srt') >= 0
-          ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}), text: () => Promise.resolve('1\n00:00:00,000 --> 00:20:00,000\nHello\n') })
-          : f.fetchFn(url, init);
+          ? text('1\n00:00:00,000 --> 00:20:00,000\nHello\n')
+          : url.indexOf('/subtitle/2?st=st1') >= 0
+            ? text('[Script Info]\n')
+            : f.fetchFn(url, init);
       await mount(fetchFn, new FakePlayer());
       const win = window as StyledWin;
       win.__foxbloomStyled = factory;
@@ -574,6 +582,7 @@ describe('Player', () => {
     it('shows the plain text until the styled engine has drawn, then only the drawing', async () => {
       await start();
       expect(host.querySelectorAll('canvas.player-styled')).toHaveLength(1);
+      expect(created.map((o) => o.subContent)).toEqual(['[Script Info]\n']);
       expect(subs()!.textContent).toBe('Hello');
       await act(async () => ready());
       await wait(50);

@@ -1,7 +1,7 @@
-/** What the player hands the styled engine: the canvas to draw on (given to a worker), the .ass file, its fonts. */
+/** What the player hands the styled engine: the canvas to draw on (given to a worker), the .ass file's text, its font URLs. */
 export interface StyledOptions {
   canvas: HTMLCanvasElement;
-  subUrl: string;
+  subContent: string;
   fonts: string[];
 }
 

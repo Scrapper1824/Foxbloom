@@ -15,8 +15,13 @@ const SCREEN_W = 1920;
 const SCREEN_H = 1080;
 /** The canvas is drawn at most this high and scaled up by CSS (a TV's memory and speed). */
 const MAX_RENDER_H = 720;
-/** A worker that never loads leaves the engine waiting forever: not ready by then counts as failed. */
-const READY_TIMEOUT_MS = 10000;
+/**
+ * A worker that never loads leaves the engine waiting forever: not ready this long (ms) after it was made counts as
+ * failed. Generous, as getting ready includes the worker fetching every font (anime fonts can be tens of MB over a
+ * TV's Wi-Fi). The bundle's own load has its 10 s limit in loadStyled; the subtitle fetch has none (a first,
+ * uncached extraction on the server can take a while).
+ */
+const READY_TIMEOUT_MS = 30000;
 /** The video's size is unknown until the stream has started: asked for this often until it is known. */
 const SIZE_EVERY_MS = 2000;
 /** The playback position this far (s) from the subtitle clock is a jump (a seek), not drift. */
@@ -58,8 +63,9 @@ function place(canvas: HTMLCanvasElement, r: Rect) {
 /**
  * Styled subtitles (JASSUB, in the Android app only): draws the text subtitle track `order` on a canvas over the
  * picture, at the player's time, at most every 50 ms. `drawing` turns true once the engine has drawn its first
- * frame; until then, and after any failure, the screen shows plain text. Any failure (the bundle, the engine not ready in 10 s,
- * a render) or renders that are too slow switch styled subtitles off for the rest of the app run.
+ * frame; until then, and after any failure, the screen shows plain text. Any failure (the bundle, the subtitle fetch, the
+ * engine not ready 30 s after it was made, a render) or renders that are too slow switch styled subtitles off for the
+ * rest of the app run.
  */
 export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
   const [drawing, setDrawing] = useState(false);
@@ -135,11 +141,13 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
       shownT = t;
       const rp = repaint;
       repaint = false;
+      // Timed from here, not from the frame's start: reading the player's time (a blocking bridge call) is not render time.
+      const started = performance.now();
       engine!.render(t, rect.w, rect.h, rp).then(function () {
         busy = false;
         if (!live) return;
         const end = performance.now();
-        slow.rendered(end, end - at);
+        slow.rendered(end, end - started);
         if (slow.tooSlow()) return fail();
         if (!drawn) {
           drawn = true;
@@ -192,11 +200,10 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
       draw(t, at);
     };
 
-    const start = (factory: StyledFactory, names: string[]) => {
+    const start = (factory: StyledFactory, names: string[], subContent: string) => {
       const box = latest.current.host.current;
       if (!box) return stop();
       const fonts = names.map((n) => session.streamUrl(base + '/fonts/' + encodeURIComponent(n), token));
-      const subUrl = session.streamUrl(base + '/subtitle/' + order, token);
       const c = document.createElement('canvas');
       canvas = c;
       c.className = 'player-styled';
@@ -207,7 +214,7 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
       c.width = Math.round(rect.w * scale);
       c.height = Math.round(rect.h * scale);
       box.appendChild(c);
-      const e = factory.create({ canvas: c, subUrl: subUrl, fonts: fonts });
+      const e = factory.create({ canvas: c, subContent: subContent, fonts: fonts });
       engine = e;
       readyTimer = window.setTimeout(fail, READY_TIMEOUT_MS);
       e.ready.then(function () {
@@ -224,11 +231,17 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
           () => [],
         )
       : Promise.resolve([]);
-    Promise.all([(a.load || defaultLoad)(), fontList])
+    // The page fetches the .ass itself (the engine gets its text), so the engine's start limit doesn't include the
+    // server extracting it. A failed response counts as a failure, not an empty track.
+    const subText: Promise<string> = session.fetchFn(session.streamUrl(base + '/subtitle/' + order, token)).then(function (res) {
+      if (!res.ok) throw new Error('subtitle ' + res.status);
+      return res.text();
+    });
+    Promise.all<[Promise<StyledFactory>, Promise<string[]>, Promise<string>]>([(a.load || defaultLoad)(), fontList, subText])
       .then(function (got) {
         if (!live) return;
         try {
-          start(got[0], got[1]);
+          start(got[0], got[1], got[2]);
         } catch (_e) {
           fail();
         }

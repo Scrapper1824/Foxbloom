@@ -65,7 +65,6 @@ export function createSlowCheck(): SlowCheck {
     },
     counting(next) {
       on = next;
-      ignoreUntil = 0;
       reset();
     },
     rendered(atMs, tookMs) {

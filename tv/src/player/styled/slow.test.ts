@@ -53,6 +53,26 @@ describe('createSlowCheck', () => {
     feed((t) => s.rendered(t, 900), 24100, 25000);
     expect(s.tooSlow()).toBe(true);
   });
+  it('keeps the grace period across a counting off/on toggle', () => {
+    const s = createSlowCheck();
+    s.grace(0);
+    s.counting(false);
+    s.counting(true);
+    // Slow frames from 0 to 7900: only those from 3000 count, which is under a full 5 s.
+    feed((t) => s.rendered(t, 900), 0, 7900);
+    expect(s.tooSlow()).toBe(false);
+    s.rendered(8000, 900);
+    expect(s.tooSlow()).toBe(true);
+  });
+  it('keeps the grace period when counting(true) is called while already on', () => {
+    const s = createSlowCheck();
+    s.grace(0);
+    s.counting(true);
+    feed((t) => s.rendered(t, 900), 0, 7900);
+    expect(s.tooSlow()).toBe(false);
+    s.rendered(8000, 900);
+    expect(s.tooSlow()).toBe(true);
+  });
   it('latches', () => {
     const s = createSlowCheck();
     s.grace(0);

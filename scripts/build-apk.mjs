@@ -2,6 +2,7 @@
 // Result: installer/tv/build/Foxbloom.apk (embedded by the TV installer).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { keyDir } from './android-key.mjs';
@@ -44,11 +45,27 @@ function apkanalyzer() {
   return bat && fs.existsSync(bat) ? bat : null;
 }
 
+/**
+ * android/app/build.gradle.kts makes the WebView inspectable for -PfoxbloomInspect=true (a test build). Gradle also
+ * reads that property from gradle.properties files and ORG_GRADLE_PROJECT_ variables, so a leftover line there would
+ * make this release inspectable: refuse instead. Returns where it was found, or null.
+ */
+export function inspectFlagSource(env = process.env) {
+  const gradleHome = env.GRADLE_USER_HOME || path.join(os.homedir(), '.gradle');
+  for (const file of [path.join(gradleHome, 'gradle.properties'), path.join(root, 'android', 'gradle.properties')]) {
+    if (fs.existsSync(file) && /^\s*foxbloomInspect\s*[=:]\s*true\s*$/im.test(fs.readFileSync(file, 'utf8'))) return file;
+  }
+  if (/^true$/i.test((env.ORG_GRADLE_PROJECT_foxbloomInspect || '').trim())) return 'ORG_GRADLE_PROJECT_foxbloomInspect';
+  return null;
+}
+
 function main() {
   const dir = keyDir();
   if (!fs.existsSync(path.join(dir, 'key.properties'))) {
     fail('No Android signing key: run npm run android:key once (and back up %APPDATA%\\Foxbloom\\android)');
   }
+  const inspect = inspectFlagSource();
+  if (inspect) fail(`foxbloomInspect=true is set in ${inspect}: the release APK would be inspectable. Remove it (pass -PfoxbloomInspect=true to Gradle only for test builds).`);
   const npm = process.env.npm_execpath ? [process.execPath, [process.env.npm_execpath]] : ['npm', []];
   run(npm[0], [...npm[1], 'run', 'build', '-w', 'tv']);
 

@@ -340,6 +340,37 @@ describe('useStyledSubtitles', () => {
     expect(subsShown()).toBe(true);
   });
 
+  it('renders at most every 50 ms, and 30 ms renders on 60 Hz frames are not too slow', async () => {
+    const f = fakeFactory(30);
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    const e = f.engines[0];
+    e.resolveReady();
+    await wait(10000);
+    const first = e.renders.length;
+    await wait(10000);
+    const perTenSeconds = e.renders.length - first;
+    expect(perTenSeconds).toBeLessThanOrEqual(200);
+    expect(perTenSeconds).toBeGreaterThan(100);
+    expect(styledBroken()).toBe(false);
+    expect(subsShown()).toBe(false);
+  });
+
+  it('counts renders still in flight across several 50 ms slots as skipped, and falls back', async () => {
+    // 120 ms is well under the 250 ms average limit: only the skipped slots (two per render) can trip it.
+    const f = fakeFactory(120);
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    const e = f.engines[0];
+    e.resolveReady();
+    await wait(7900);
+    expect(styledBroken()).toBe(false); // not before 3 s grace + 5 s counted
+    await wait(400);
+    expect(styledBroken()).toBe(true);
+    expect(e.destroyed).toBe(1);
+    expect(subsShown()).toBe(true);
+  });
+
   it('slow renders while paused do not count', async () => {
     const f = fakeFactory(300);
     const pb = fakePlayback();

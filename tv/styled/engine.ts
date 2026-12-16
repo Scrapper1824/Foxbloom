@@ -7,12 +7,22 @@ import type { StyledEngine, StyledFactory, StyledOptions } from '../src/player/s
 const factory: StyledFactory = {
   create(o: StyledOptions): StyledEngine {
     const jassub = new JASSUB({ canvas: o.canvas, subUrl: o.subUrl, fonts: o.fonts, maxRenderHeight: 720 });
+    let ready = false;
+    jassub.ready.then(
+      () => {
+        ready = true;
+      },
+      () => {},
+    );
     return {
       ready: jassub.ready,
       render(mediaTime, width, height, repaint) {
         return jassub.manualRender({ mediaTime, width, height, expectedDisplayTime: performance.now() }, repaint);
       },
       destroy() {
+        // JASSUB's destroy waits for `ready` before it ends the worker: a worker that never got ready (the player's
+        // start timeout) would be left running, so it is ended here first.
+        if (!ready) jassub._worker.terminate();
         jassub.destroy().catch(() => {});
       },
     };

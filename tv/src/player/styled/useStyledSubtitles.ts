@@ -21,6 +21,8 @@ const READY_TIMEOUT_MS = 10000;
 const SIZE_EVERY_MS = 2000;
 /** The playback position this far (s) from the subtitle clock is a jump (a seek), not drift. */
 const JUMP_S = 1.5;
+/** At most one render per this many ms (~20 fps): animation frames come at 60 Hz, faster than a TV needs to draw. */
+const FRAME_MS = 50;
 
 export interface StyledArgs {
   session: Session;
@@ -53,8 +55,8 @@ function place(canvas: HTMLCanvasElement, r: Rect) {
 
 /**
  * Styled subtitles (JASSUB, in the Android app only): draws the text subtitle track `order` on a canvas over the
- * picture, at the player's time, every animation frame. `drawing` turns true once the engine has drawn its first frame;
- * until then, and after any failure, the screen shows plain text. Any failure (the bundle, the engine not ready in 10 s,
+ * picture, at the player's time, at most every 50 ms. `drawing` turns true once the engine has drawn its first
+ * frame; until then, and after any failure, the screen shows plain text. Any failure (the bundle, the engine not ready in 10 s,
  * a render) or renders that are too slow switch styled subtitles off for the rest of the app run.
  */
 export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
@@ -85,6 +87,8 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
     let shownT = NaN;
     let repaint = true;
     let busy = false;
+    /** When the last frame slot was used: a render started, or a due render was skipped. */
+    let lastSlot = -Infinity;
     let drawn = false;
 
     const stop = () => {
@@ -160,11 +164,18 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
         }
       }
       if (!repaint && t === shownT) return;
+      // A render is due once per slot (or straight away for a repaint); one due while the last is still in flight is
+      // skipped, counted once per slot.
+      const slotDue = at - lastSlot >= FRAME_MS;
       if (busy) {
+        if (!slotDue) return;
+        lastSlot = at;
         slow.skipped(at);
         if (slow.tooSlow()) fail();
         return;
       }
+      if (!repaint && !slotDue) return;
+      lastSlot = at;
       draw(t, at);
     };
 

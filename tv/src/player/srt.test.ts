@@ -46,3 +46,43 @@ describe('cueAt', () => {
     expect(cueAt([], 1)).toBe('');
   });
 });
+
+// What the server's FFmpeg makes of anime subtitles (ASS signs): a drawn shape kept as its path, `\h` hard spaces
+// kept as text, and a sign showing at the same time as the dialogue.
+const ANIME = [
+  '1',
+  '00:00:01,000 --> 00:00:05,000',
+  '<font size="40">{\\an8}m 0 0 l 345 0 345 540 l 0 540</font>',
+  '',
+  '2',
+  '00:00:01,000 --> 00:00:05,000',
+  '<font size="40">{\\an8}\\h\\h\\h\\hLv. 1\\h\\h\\h\\h',
+  'Strength\\h...\\h999</font>',
+  '',
+  '3',
+  '00:00:01,000 --> 00:00:05,000',
+  '<font size="40">{\\an8}\\h\\h\\h\\hLv. 1\\h\\h\\h\\h',
+  'Strength\\h...\\h999</font>',
+  '',
+  '4',
+  '00:00:02,000 --> 00:00:04,000',
+  '<font size="60">Hello there\\nfriend</font>',
+  '',
+].join('\n');
+
+describe('anime subtitles', () => {
+  const cues = parseSrt(ANIME);
+  it('drops drawn shapes, which are pictures, not words', () => {
+    expect(cues.map((c) => c.text)).not.toContain('m 0 0 l 345 0 345 540 l 0 540');
+    expect(cues.length).toBe(3);
+  });
+  it('turns the \\h and \\n codes into spaces', () => {
+    expect(cues[0].text).toBe('Lv. 1\nStrength ... 999');
+    expect(cues[2].text).toBe('Hello there friend');
+  });
+  it('shows everything on screen at once (a sign and the dialogue), each text once', () => {
+    expect(cueAt(cues, 1.5)).toBe('Lv. 1\nStrength ... 999');
+    expect(cueAt(cues, 3)).toBe('Lv. 1\nStrength ... 999\nHello there friend');
+    expect(cueAt(cues, 4.5)).toBe('Lv. 1\nStrength ... 999');
+  });
+});

@@ -652,6 +652,10 @@ select.input option { background: var(--raised); }
 /* Fullscreen: Chrome (Windows) puts a fully opaque fullscreen video on its own graphics-card layer and then
    stops redrawing the controls over it. At 99.9% (looks the same) it has to draw the video with the page. */
 :root:fullscreen .watch-video, .watch:fullscreen .watch-video { opacity: 0.999; }
+/* Styled subtitles (JASSUB's canvas). It asks for a low-latency canvas, which phones may show as a layer of its own
+   that ignores see-through pixels: the whole picture goes black while a sign is on screen. At 99.9% it's drawn with
+   the page instead (the same fix as the video above). */
+.watch .JASSUB { opacity: 0.999; }
 .watch-diag {
   position: absolute; top: 70px; left: 16px; z-index: 50; margin: 0; padding: 10px 12px; max-width: calc(100% - 32px);
   font: 12px/1.5 ui-monospace, Consolas, monospace; color: #9ef0b0; background: rgba(0, 0, 0, 0.8); border: 1px solid #2f6;

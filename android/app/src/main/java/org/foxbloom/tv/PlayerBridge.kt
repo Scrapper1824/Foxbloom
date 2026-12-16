@@ -72,6 +72,12 @@ class PlayerBridge(
             )
             .build()
         player = p
+        // Subtitles are the page's job (its own on/off and text). Left on, ExoPlayer picks the file's default
+        // subtitle track and draws it too, in black boxes, even with subtitles off on the page.
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
+        playerView.subtitleView?.visibility = View.GONE
         p.addListener(Events(gen))
         // Debug builds log tracks, selections and errors to logcat (tag EventLogger).
         if (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) p.addAnalyticsListener(EventLogger())

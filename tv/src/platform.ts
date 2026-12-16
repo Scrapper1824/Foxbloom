@@ -9,6 +9,8 @@ export interface AndroidBridge {
   seek(ms: number): void;
   time(): number;
   duration(): number;
+  /** "w,h" of the picture as shown, "0,0" until known. */
+  videoSize(): string;
   audioTracks(): string;
   setAudio(index: number): void;
   close(): void;

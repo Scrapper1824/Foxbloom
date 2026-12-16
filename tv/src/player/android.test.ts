@@ -12,6 +12,7 @@ function fakeBridge() {
     pause: () => { calls.push('pause'); },
     seek: (ms) => { calls.push('seek ' + ms); },
     time: () => 61500,
+    videoSize: () => '0,0',
     duration: () => 3600000,
     audioTracks: () => tracks,
     setAudio: (i) => { calls.push('audio ' + i); },

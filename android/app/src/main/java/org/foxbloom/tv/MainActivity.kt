@@ -29,7 +29,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || BuildConfig.INSPECT) WebView.setWebContentsDebuggingEnabled(true)
 
         // Serves the bundled page from a real https origin (localStorage, fetch and modules behave as on a site).
         val assets = WebViewAssetLoader.Builder()

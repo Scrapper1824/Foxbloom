@@ -25,6 +25,12 @@ android {
         targetSdk = 35
         versionName = tvVersion
         versionCode = vMajor * 10000 + vMinor * 100 + vPatch
+        // -PfoxbloomInspect=true: a test build whose WebView can be inspected from Chrome (chrome://inspect), even signed for release.
+        buildConfigField("boolean", "INSPECT", (project.findProperty("foxbloomInspect") == "true").toString())
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

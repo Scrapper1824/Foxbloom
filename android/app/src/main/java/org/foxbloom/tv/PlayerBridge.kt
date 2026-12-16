@@ -116,6 +116,13 @@ class PlayerBridge(
         if (d == C.TIME_UNSET) 0L else d
     }
 
+    /** `"w,h"` of the picture as shown (anamorphic video widened), `"0,0"` until known. */
+    @JavascriptInterface
+    fun videoSize(): String = fromMain("0,0") {
+        val v = player?.videoSize
+        if (v == null) "0,0" else videoSizeText(v.width, v.height, v.pixelWidthHeightRatio)
+    }
+
     /** `[{"index":n,"language":"xx"}]`, the file's audio tracks in file order; `index` is what setAudio takes. */
     @JavascriptInterface
     fun audioTracks(): String = fromMain("[]") {

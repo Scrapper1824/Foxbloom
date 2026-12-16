@@ -1,0 +1,403 @@
+import { act } from 'preact/test-utils';
+import { render } from 'preact';
+import { useRef } from 'preact/hooks';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AndroidBridge } from '../../platform';
+import type { Session } from '../../session';
+import type { PlayInfo } from '../../types';
+import type { Playback } from '../usePlayback';
+import { resetStyledForTests, styledBroken } from './load';
+import type { StyledEngine, StyledFactory, StyledOptions } from './types';
+import { useStyledSubtitles } from './useStyledSubtitles';
+
+type TestWindow = Window & { OffscreenCanvas?: unknown; FoxbloomAndroid?: unknown };
+const canvasProto = HTMLCanvasElement.prototype as unknown as { transferControlToOffscreen?: unknown };
+
+const track = (order: number, text: boolean) => ({ order, language: 'eng', title: null, codec: text ? 'ass' : 'pgs', isDefault: false, text, forced: false });
+const info: PlayInfo = {
+  kind: 'movie', id: 5, title: 'The Movie', subtitle: null, duration: 1200, audioPreference: null,
+  audio: [], subtitles: [track(2, true), track(3, true), track(4, false)], segments: {}, position: 0, next: null, hasFonts: true,
+};
+
+/** Only what the hook uses: the font list and stream URLs with the token. */
+function fakeSession(fonts: string[] | Error = ['A B.ttf']) {
+  const get = vi.fn((path: string) => (fonts instanceof Error ? Promise.reject(fonts) : Promise.resolve(fonts)));
+  const session = {
+    get,
+    streamUrl: (url: string, token: string | undefined) => 'http://srv' + url + '?st=' + token,
+  } as unknown as Session;
+  return { session, get };
+}
+
+interface FakeEngine extends StyledEngine {
+  opts: StyledOptions;
+  resolveReady(): void;
+  rejectReady(): void;
+  renders: { t: number; w: number; h: number; repaint: boolean }[];
+  destroyed: number;
+}
+
+/** A styled engine whose `ready` the test settles; each render resolves after `renderMs` (0: straight away). */
+function fakeFactory(renderMs = 0) {
+  const engines: FakeEngine[] = [];
+  const factory: StyledFactory = {
+    create(opts) {
+      let resolveReady = () => {};
+      let rejectReady = () => {};
+      const ready = new Promise<void>((res, rej) => {
+        resolveReady = res;
+        rejectReady = () => rej(new Error('worker failed'));
+      });
+      const e: FakeEngine = {
+        opts,
+        ready,
+        resolveReady: () => resolveReady(),
+        rejectReady: () => rejectReady(),
+        renders: [],
+        destroyed: 0,
+        render(t, w, h, repaint) {
+          e.renders.push({ t, w, h, repaint });
+          return new Promise<void>((res) => (renderMs ? setTimeout(res, renderMs) : res()));
+        },
+        destroy() {
+          e.destroyed++;
+        },
+      };
+      engines.push(e);
+      return e;
+    },
+  };
+  const load = vi.fn(() => Promise.resolve(factory));
+  return { engines, load };
+}
+
+/** A playback the test drives: change its fields, then `show()` again. */
+function fakePlayback(): Playback & { at: number } {
+  const pb = { playing: true, buffering: false, time: 10, at: 10 } as Playback & { at: number };
+  pb.liveTime = () => pb.at;
+  return pb;
+}
+
+const bridgeWith = (size: string) => ({ videoSize: vi.fn(() => size) }) as unknown as AndroidBridge & { videoSize: ReturnType<typeof vi.fn> };
+
+let host: HTMLElement;
+
+interface Props {
+  session: Session;
+  order: number | null;
+  pb: Playback;
+  bridge: AndroidBridge | null;
+  load: () => Promise<StyledFactory>;
+  streamToken?: string | null;
+  info?: PlayInfo;
+}
+
+function Harness(p: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const styled = useStyledSubtitles({
+    session: p.session, info: p.info || info, order: p.order, streamToken: p.streamToken === undefined ? 'tok' : p.streamToken, pb: p.pb, host: box, bridge: p.bridge, load: p.load,
+  });
+  return (
+    <div>
+      <div class="box" ref={box} />
+      {!styled.drawing && <div class="player-subs">Hello</div>}
+    </div>
+  );
+}
+
+const show = (p: Props) => act(() => render(<Harness {...p} pb={Object.assign({}, p.pb)} />, host));
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const subsShown = () => !!host.querySelector('.player-subs');
+const canvases = () => Array.prototype.slice.call(host.querySelectorAll('canvas.player-styled')) as HTMLCanvasElement[];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+  resetStyledForTests();
+  const win = window as TestWindow;
+  win.OffscreenCanvas = function OffscreenCanvas() {};
+  canvasProto.transferControlToOffscreen = function () {};
+  win.FoxbloomAndroid = {};
+  host = document.createElement('div');
+  document.body.appendChild(host);
+});
+
+afterEach(() => {
+  act(() => render(null, host));
+  host.remove();
+  vi.useRealTimers();
+  const win = window as TestWindow;
+  delete win.OffscreenCanvas;
+  delete canvasProto.transferControlToOffscreen;
+  delete win.FoxbloomAndroid;
+});
+
+describe('useStyledSubtitles', () => {
+  it('starts one engine with the ASS and font URLs carrying the stream token, and hides the text once it has drawn', async () => {
+    const { session, get } = fakeSession(['A B.ttf']);
+    const f = fakeFactory();
+    const pb = fakePlayback();
+    const props = { session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    expect(get).toHaveBeenCalledWith('/api/play/movie/5/fonts');
+    expect(f.engines).toHaveLength(1);
+    const e = f.engines[0];
+    expect(e.opts.subUrl).toBe('http://srv/api/play/movie/5/subtitle/2?st=tok');
+    expect(e.opts.fonts).toEqual(['http://srv/api/play/movie/5/fonts/A%20B.ttf?st=tok']);
+    expect(e.opts.canvas).toBe(canvases()[0]);
+    expect(subsShown()).toBe(true);
+    e.resolveReady();
+    await wait(20);
+    expect(e.renders[0]).toEqual({ t: 10, w: 1920, h: 1080, repaint: true });
+    expect(subsShown()).toBe(false);
+  });
+
+  it('fetches no font list for a title without fonts, and still starts with none when the list fails', async () => {
+    const f = fakeFactory();
+    const failing = fakeSession(new Error('offline'));
+    show({ session: failing.session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    expect(f.engines[0].opts.fonts).toEqual([]);
+    act(() => render(null, host));
+    const none = fakeSession();
+    show({ session: none.session, order: 3, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load, info: Object.assign({}, info, { hasFonts: false }) });
+    await wait(0);
+    expect(none.get).not.toHaveBeenCalled();
+    expect(f.engines[1].opts.fonts).toEqual([]);
+  });
+
+  it('places the canvas over the picture of a 4:3 video, rendering at most 720 high', async () => {
+    const f = fakeFactory();
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1440,1080'), load: f.load });
+    await wait(0);
+    const c = canvases()[0];
+    expect([c.style.left, c.style.top, c.style.width, c.style.height]).toEqual(['240px', '0px', '1440px', '1080px']);
+    expect([c.width, c.height]).toEqual([960, 720]);
+    f.engines[0].resolveReady();
+    await wait(20);
+    expect(f.engines[0].renders[0]).toMatchObject({ w: 1440, h: 1080 });
+  });
+
+  it('uses the full screen until the video size is known, asking again every 2 s', async () => {
+    const f = fakeFactory();
+    const bridge = bridgeWith('0,0');
+    const pb = fakePlayback();
+    pb.playing = false; // paused: only a change can cause a render
+    show({ session: fakeSession().session, order: 2, pb, bridge, load: f.load });
+    await wait(0);
+    f.engines[0].resolveReady();
+    await wait(20);
+    const c = canvases()[0];
+    expect(c.style.width).toBe('1920px');
+    expect(f.engines[0].renders).toHaveLength(1);
+    bridge.videoSize.mockReturnValue('2560,1080');
+    await wait(2000);
+    expect([c.style.top, c.style.width, c.style.height]).toEqual(['135px', '1920px', '810px']);
+    const calls = bridge.videoSize.mock.calls.length;
+    expect(f.engines[0].renders).toHaveLength(2);
+    expect(f.engines[0].renders[1]).toMatchObject({ w: 1920, h: 810, repaint: true });
+    await wait(6000);
+    expect(bridge.videoSize.mock.calls.length).toBe(calls); // known now: not asked again
+  });
+
+  it('renders nothing new while paused and unchanged', async () => {
+    const f = fakeFactory();
+    const pb = fakePlayback();
+    pb.playing = false;
+    show({ session: fakeSession().session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    f.engines[0].resolveReady();
+    await wait(1000);
+    expect(f.engines[0].renders).toHaveLength(1);
+  });
+
+  it('turning subtitles off destroys the engine and its canvas, and the text comes back', async () => {
+    const f = fakeFactory();
+    const props = { session: fakeSession().session, order: 2 as number | null, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    f.engines[0].resolveReady();
+    await wait(20);
+    expect(subsShown()).toBe(false);
+    show(Object.assign({}, props, { order: null }));
+    expect(f.engines[0].destroyed).toBe(1);
+    expect(canvases()).toHaveLength(0);
+    expect(subsShown()).toBe(true);
+    const renders = f.engines[0].renders.length;
+    await wait(500);
+    expect(f.engines[0].renders).toHaveLength(renders);
+  });
+
+  it('switching tracks destroys the first engine before the second is made, on a new canvas', async () => {
+    const f = fakeFactory();
+    const props = { session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    const first = canvases()[0];
+    show(Object.assign({}, props, { order: 3 }));
+    expect(f.engines[0].destroyed).toBe(1);
+    await wait(0);
+    expect(f.engines).toHaveLength(2);
+    expect(f.engines[1].opts.subUrl).toBe('http://srv/api/play/movie/5/subtitle/3?st=tok');
+    expect(canvases()).toHaveLength(1);
+    expect(f.engines[1].opts.canvas).not.toBe(first);
+    expect(f.engines[1].opts.canvas).toBe(canvases()[0]);
+    expect(f.engines[1].destroyed).toBe(0);
+  });
+
+  it('leaving while the engine is starting destroys it, and nothing renders when it turns ready', async () => {
+    const f = fakeFactory();
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    act(() => render(null, host));
+    expect(f.engines[0].destroyed).toBe(1);
+    f.engines[0].resolveReady();
+    await wait(1000);
+    expect(f.engines[0].renders).toHaveLength(0);
+    expect(styledBroken()).toBe(false);
+  });
+
+  it('leaving while the engine bundle is still loading makes no engine', async () => {
+    let arrive: (x: StyledFactory) => void = () => {};
+    const f = fakeFactory();
+    const load = vi.fn(() => new Promise<StyledFactory>((res) => (arrive = res)));
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load });
+    await wait(0);
+    act(() => render(null, host));
+    arrive(await f.load());
+    await wait(1000);
+    expect(f.engines).toHaveLength(0);
+  });
+
+  it('an engine not ready after 10 s counts as failed: text stays, and no engine is tried again', async () => {
+    const f = fakeFactory();
+    const props = { session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(9999);
+    expect(f.engines[0].destroyed).toBe(0);
+    await wait(1);
+    expect(f.engines[0].destroyed).toBe(1);
+    expect(styledBroken()).toBe(true);
+    expect(canvases()).toHaveLength(0);
+    expect(subsShown()).toBe(true);
+    show(Object.assign({}, props, { order: 3 }));
+    await wait(100);
+    expect(f.engines).toHaveLength(1);
+  });
+
+  it('an engine that fails to start: text stays, and a later track change does not try again', async () => {
+    const f = fakeFactory();
+    const props = { session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    f.engines[0].rejectReady();
+    await wait(20);
+    expect(f.engines[0].destroyed).toBe(1);
+    expect(f.engines[0].renders).toHaveLength(0);
+    expect(subsShown()).toBe(true);
+    show(Object.assign({}, props, { order: 3 }));
+    await wait(100);
+    expect(f.load).toHaveBeenCalledTimes(1);
+    expect(f.engines).toHaveLength(1);
+  });
+
+  it('a bundle that fails to load falls back to text for the rest of the run', async () => {
+    const load = vi.fn(() => Promise.reject(new Error('no module workers')));
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load });
+    await wait(0);
+    expect(styledBroken()).toBe(true);
+    expect(canvases()).toHaveLength(0);
+    expect(subsShown()).toBe(true);
+  });
+
+  it('a failed render falls back to text', async () => {
+    const f = fakeFactory();
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    const e = f.engines[0];
+    e.render = () => Promise.reject(new Error('worker died'));
+    e.resolveReady();
+    await wait(20);
+    expect(e.destroyed).toBe(1);
+    expect(styledBroken()).toBe(true);
+    expect(subsShown()).toBe(true);
+  });
+
+  it('falls back to text when renders are too slow while playing, never starting one while another is in flight', async () => {
+    const f = fakeFactory(300);
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    const e = f.engines[0];
+    e.resolveReady();
+    await wait(1000);
+    expect(subsShown()).toBe(false);
+    expect(e.renders.length).toBeLessThanOrEqual(4); // one every 300 ms at most, though frames come every 16 ms
+    await wait(6900);
+    expect(styledBroken()).toBe(false); // not before 3 s grace + 5 s counted
+    await wait(200);
+    expect(styledBroken()).toBe(true);
+    expect(e.destroyed).toBe(1);
+    expect(subsShown()).toBe(true);
+  });
+
+  it('slow renders while paused do not count', async () => {
+    const f = fakeFactory(300);
+    const pb = fakePlayback();
+    pb.playing = false;
+    const props = { session: fakeSession().session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    f.engines[0].resolveReady();
+    // Paused, but the position keeps being moved (the bar being dragged): every render is slow.
+    for (let i = 1; i <= 40; i++) {
+      pb.time = pb.at = 10 + i * 2;
+      show(props);
+      await wait(300);
+    }
+    expect(f.engines[0].renders.length).toBeGreaterThan(30);
+    expect(styledBroken()).toBe(false);
+  });
+
+  it('a jump while paused renders the new spot straight away, with a repaint', async () => {
+    const f = fakeFactory();
+    const pb = fakePlayback();
+    const props = { session: fakeSession().session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    const e = f.engines[0];
+    e.resolveReady();
+    await wait(100);
+    pb.playing = false;
+    show(props);
+    await wait(100);
+    const before = e.renders.length;
+    pb.time = pb.at = 244;
+    show(props);
+    await wait(20);
+    expect(e.renders.length).toBe(before + 1);
+    expect(e.renders[before]).toMatchObject({ t: 244, repaint: true });
+    await wait(500);
+    expect(e.renders.length).toBe(before + 1);
+  });
+
+  it('does nothing without the Android bridge (Samsung)', async () => {
+    delete (window as TestWindow).FoxbloomAndroid;
+    const f = fakeFactory();
+    show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: null, load: f.load });
+    await wait(100);
+    expect(f.load).not.toHaveBeenCalled();
+    expect(canvases()).toHaveLength(0);
+  });
+
+  it('does nothing for a picture subtitle track, with subtitles off, or before there is a stream token', async () => {
+    const f = fakeFactory();
+    const props = { session: fakeSession().session, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load };
+    show(Object.assign({ order: 4 }, props));
+    await wait(10);
+    show(Object.assign({ order: null }, props));
+    await wait(10);
+    show(Object.assign({ order: 2, streamToken: null }, props));
+    await wait(10);
+    expect(f.load).not.toHaveBeenCalled();
+  });
+});

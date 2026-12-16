@@ -8,6 +8,8 @@ import { setPref } from '../prefs';
 import { Session } from '../session';
 import type { FetchFn } from '../connection';
 import type { TvPlayer } from '../player/types';
+import { resetStyledForTests } from '../player/styled/load';
+import type { StyledFactory } from '../player/styled/types';
 import { playerScreen } from './Player';
 import { ensureInvites, stopInvites } from '../components/InvitePopup';
 import { sharedNotifications } from '../notifications';
@@ -512,6 +514,82 @@ describe('Player', () => {
       await wait(30000);
       expect(host.querySelector('.invite-popup')).toBeNull();
       expect((host.querySelector('.focused') as HTMLElement).getAttribute('data-key')).toBe('bar');
+    });
+  });
+
+  describe('styled subtitles (Android app)', () => {
+    type StyledWin = Window & { OffscreenCanvas?: unknown; FoxbloomAndroid?: unknown; __foxbloomStyled?: StyledFactory };
+    const canvasProto = HTMLCanvasElement.prototype as unknown as { transferControlToOffscreen?: unknown };
+    const subInfo = Object.assign({}, info, {
+      audio: [{ order: 0, language: 'jpn', title: null, codec: 'aac', channels: 2, isDefault: true }],
+      subtitles: [{ order: 2, language: 'eng', title: null, codec: 'ass', isDefault: true, text: true, forced: false }],
+    });
+    let ready: () => void = () => {};
+    let renderFails = false;
+    const factory: StyledFactory = {
+      create: () => ({
+        ready: new Promise<void>((res) => (ready = res)),
+        render: () => (renderFails ? Promise.reject(new Error('worker died')) : Promise.resolve()),
+        destroy: () => {},
+      }),
+    };
+
+    beforeEach(() => {
+      // The engine draws every animation frame and times its renders: those clocks are faked too.
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: [...FAKED, 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+      resetStyledForTests();
+      renderFails = false;
+      const win = window as StyledWin;
+      win.OffscreenCanvas = function OffscreenCanvas() {};
+      canvasProto.transferControlToOffscreen = function () {};
+      win.FoxbloomAndroid = { videoSize: () => '1920,1080' };
+    });
+    afterEach(() => {
+      const win = window as StyledWin;
+      delete win.OffscreenCanvas;
+      delete canvasProto.transferControlToOffscreen;
+      delete win.FoxbloomAndroid;
+      delete win.__foxbloomStyled;
+      Array.prototype.slice.call(document.querySelectorAll('script[src$="styled/engine.js"]')).forEach((s: HTMLElement) => s.remove());
+    });
+
+    /** The player with an English text track whose plain-text cue covers the first 20 minutes, its engine started. */
+    const start = async () => {
+      const f = playFetch({ mode: 'direct', url: '/api/play/direct/movie/5', reason: 'ok', streamToken: 'st1' }, { info: subInfo });
+      const fetchFn: FetchFn = (url, init) =>
+        url.indexOf('/subtitle/2?format=srt') >= 0
+          ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}), text: () => Promise.resolve('1\n00:00:00,000 --> 00:20:00,000\nHello\n') })
+          : f.fetchFn(url, init);
+      await mount(fetchFn, new FakePlayer());
+      const win = window as StyledWin;
+      win.__foxbloomStyled = factory;
+      await act(async () => {
+        win.dispatchEvent(new Event('foxbloom-styled'));
+      });
+      await settle();
+    };
+    const subs = () => host.querySelector('.player-subs');
+
+    it('shows the plain text until the styled engine has drawn, then only the drawing', async () => {
+      await start();
+      expect(host.querySelectorAll('canvas.player-styled')).toHaveLength(1);
+      expect(subs()!.textContent).toBe('Hello');
+      await act(async () => ready());
+      await wait(50);
+      expect(subs()).toBeNull();
+      expect(host.querySelectorAll('canvas.player-styled')).toHaveLength(1);
+    });
+
+    it('goes back to the plain text when the engine fails', async () => {
+      await start();
+      await act(async () => ready());
+      await wait(50);
+      expect(subs()).toBeNull();
+      renderFails = true;
+      await wait(500); // playing: the next frame renders, and fails
+      expect(subs()!.textContent).toBe('Hello');
+      expect(host.querySelector('canvas.player-styled')).toBeNull();
     });
   });
 });

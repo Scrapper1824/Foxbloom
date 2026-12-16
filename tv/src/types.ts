@@ -149,6 +149,8 @@ export interface PlayInfo {
   trickplay?: Trickplay | null;
   position: number;
   next: { kind: 'episode'; id: number; label: string } | null;
+  /** The title has subtitle fonts (attachments): listed at `/fonts`, each at `/fonts/:name` (older servers: absent). */
+  hasFonts?: boolean;
 }
 
 /** Preview thumbnail sheets: one thumbnail every `interval` s, `columns` x `rows` per sheet image. */

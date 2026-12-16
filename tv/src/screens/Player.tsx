@@ -14,6 +14,7 @@ import { cueAt, parseSrt, type Cue } from '../player/srt';
 import { pickSubtitle, textSubtitles, trackName } from '../player/tracks';
 import type { TvPlayer } from '../player/types';
 import { usePlayback, type Playback } from '../player/usePlayback';
+import { useStyledSubtitles } from '../player/styled/useStyledSubtitles';
 import type { PartyBinding } from '../party/binding';
 import { waitingLabel, type ClientCommand } from '../party/protocol';
 import { READY_AHEAD_STEPS, readyAhead, recordStall } from '../party/readiness';
@@ -232,6 +233,10 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
   );
   const [subtitle, setSubtitle] = useState<number | null>(() => pickSubtitle(info, pb.audio));
   const cues = useSubtitles(session, info, subtitle, pb.streamToken);
+  // In the Android app text subtitles are drawn styled (as on the website); the plain text stays until they have drawn.
+  const bridge = androidBridge();
+  const styledHost = useRef<HTMLDivElement>(null);
+  const styled = useStyledSubtitles({ session: session, info: info, order: subtitle, streamToken: pb.streamToken, pb: pb, host: styledHost, bridge: bridge });
   const [controls, setControls] = useState(true);
   const [menu, setMenu] = useState(false);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -764,7 +769,8 @@ export function Playing({ session, item, info, makePlayer, party }: { session: S
 
   return (
     <div class={'player' + (showBar ? '' : ' hide-controls')} ref={root}>
-      {line && <div class={'player-subs' + (showBar ? ' raised' : '')}>{line}</div>}
+      {bridge && <div class="player-styled-host" ref={styledHost} />}
+      {line && !styled.drawing && <div class={'player-subs' + (showBar ? ' raised' : '')}>{line}</div>}
       {pb.buffering && pb.phase !== 'failed' && <div class="player-spinner" />}
 
       {pb.phase === 'failed' ? (

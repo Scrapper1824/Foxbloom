@@ -176,6 +176,8 @@ export function moveFocus(dir: Dir, root: HTMLElement): HTMLElement | null {
     if (el === current) continue;
     if (stayIn && !stayIn.contains(el)) continue;
     if (hrow && !hrow.contains(el)) continue;
+    // A small corner button (a profile's ⋯) is reached with Up and Down only, so Left and Right go tile to tile.
+    if (sideways && el.hasAttribute('data-vonly')) continue;
     // Left and Right inside the menu bar stay in it: at its ends they do nothing, rather than reaching a page button.
     if (sideways && bar && !bar.contains(el)) continue;
     if (round === 1) {

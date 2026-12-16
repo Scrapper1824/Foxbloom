@@ -504,3 +504,22 @@ describe('focus survives a redraw that swaps the focused node', () => {
     root.remove();
   });
 });
+
+describe('buttons reached only with Up and Down', () => {
+  it('skips a data-vonly button when moving sideways, but Up still reaches it and sideways from it still works', () => {
+    const root = grid();
+    // A small "more" button in the top-right corner of b00, nearer to b00 than b01 is.
+    const more = document.createElement('div');
+    more.id = 'more';
+    more.setAttribute('data-focusable', '');
+    more.setAttribute('data-vonly', '');
+    more.getBoundingClientRect = () => ({ left: 70, top: 5, right: 95, bottom: 30, width: 25, height: 25, x: 70, y: 5, toJSON() {} }) as DOMRect;
+    more.scrollIntoView = () => {};
+    root.appendChild(more);
+    focusElement(document.getElementById('b00')!, root);
+    expect(moveFocus('right', root)!.id).toBe('b01');
+    focusElement(document.getElementById('b00')!, root);
+    expect(moveFocus('up', root)!.id).toBe('more');
+    expect(moveFocus('right', root)!.id).toBe('b01');
+  });
+});

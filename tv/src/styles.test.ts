@@ -87,6 +87,13 @@ describe('scrolling area under a floating menu bar', () => {
     expect(px('.banner-text', 'height')).toBe(px('.banner', 'height'));
     expect(px('.topbar.over + .browse-body .banner-text', 'padding-top') + shift).toBe(54 + 69 + 16);
   });
+  it('grows the Discover banner and its text together when the tab bar sits at its top', () => {
+    const shift = px('.topbar.over + .browse-body', 'margin-top');
+    expect(px('.banner.with-bar > .banner-text', 'height')).toBe(px('.banner.with-bar', 'height'));
+    expect(px('.topbar.over + .browse-body .banner.with-bar > .banner-text', 'height')).toBe(px('.topbar.over + .browse-body .banner.with-bar', 'height'));
+    expect(px('.topbar.over + .browse-body .banner.with-bar', 'height') + shift).toBe(px('.banner.with-bar', 'height'));
+    expect(px('.banner.with-bar', 'height')).toBeGreaterThan(px('.banner', 'height'));
+  });
 });
 
 describe('flex columns that hold scrolling rows', () => {

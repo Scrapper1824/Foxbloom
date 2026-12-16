@@ -13,6 +13,7 @@ import { stopInvites } from '../components/InvitePopup';
 import { homeScreen } from './Home';
 import { SetPin, VerifyPin } from './PinPad';
 import { useFocusFirst } from './useFocus';
+import { useServerImage } from '../serverImage';
 
 const COLORS = ['#f2a7c3', '#8fd3c7', '#f4c97a', '#9db7f5', '#c6a3f0', '#f09a8a'];
 const colorFor = (id: number) => COLORS[Math.abs(id) % COLORS.length];
@@ -21,9 +22,11 @@ const colorFor = (id: number) => COLORS[Math.abs(id) % COLORS.length];
 export function ProfileAvatar({ profile, base, small }: { profile: Profile; base: string; small?: boolean }) {
   const [broken, setBroken] = useState<string | null>(null);
   const cls = 'avatar' + (small ? ' small' : '');
-  if (profile.avatar && base && broken !== profile.avatar) {
-    const src = trimSlash(base) + profile.avatar;
-    return <img class={cls + ' avatar-img'} src={src} alt="" onError={() => setBroken(profile.avatar || null)} />;
+  const wanted = profile.avatar && base && broken !== profile.avatar ? trimSlash(base) + profile.avatar : null;
+  // On Android TV a plain-http picture can't go straight into <img> (see serverImage): this fetches it first.
+  const img = useServerImage(wanted);
+  if (wanted && img.src && !img.failed) {
+    return <img class={cls + ' avatar-img'} src={img.src} alt="" onError={() => setBroken(profile.avatar || null)} />;
   }
   return (
     <span class={cls} style={{ background: colorFor(profile.userId) }}>
@@ -115,7 +118,7 @@ export function Profiles({ fetchFn }: { fetchFn?: FetchFn }) {
               </span>
               {!p.token && <span class="profile-note">Sign in again</span>}
             </button>
-            <button data-focusable class="profile-more" aria-label={'Options for ' + p.username} onClick={() => options(p)}>
+            <button data-focusable data-vonly class="profile-more" aria-label={'Options for ' + p.username} onClick={() => options(p)}>
               ⋯
             </button>
           </div>

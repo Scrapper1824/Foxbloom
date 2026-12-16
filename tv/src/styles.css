@@ -281,13 +281,24 @@ html.video-on, html.video-on body { background: transparent; }
 .topbar.over + .browse-body { margin-top: 69px; } /* 69px = the floating bar's height below its 54px top padding (the nav row): change together with .topbar / .topbar.over, and the two rules below */
 .topbar.over + .browse-body .banner { height: 489px; }
 .topbar.over + .browse-body .banner-text { height: 489px; padding-top: 70px; } /* 70px: 16px below the floating bar */
+/* Discover: the banner grows by the tab bar at its top (70px) and a 30px gap, so the title block keeps its room. */
+.banner.with-bar { height: 658px; }
+.banner.with-bar > .banner-text { height: 658px; }
+.banner.with-bar .banner-media { height: 720px; }
+.topbar.over + .browse-body .banner.with-bar { height: 589px; }
+.topbar.over + .browse-body .banner.with-bar > .banner-text { height: 589px; }
 .topbar.over.scrolled { background: rgb(7, 7, 10); box-shadow: 0 1px 0 var(--glass-edge), 0 12px 32px rgba(0, 0, 0, 0.4); } /* a page has scrolled under the bar: solid, since white list text showed through even at 94% */
 .topbar.over { position: absolute; top: 0; left: 0; z-index: 2; width: 1920px; padding: 54px 96px 0; background: transparent; }
 /* A small copy of the artwork, scaled up to cover (so soft by itself, no blur filter), behind everything on its own layer. Never animated. */
 .ambient { position: fixed; top: 0; left: 0; z-index: 0; width: 1920px; height: 1080px; background-color: var(--bg); background-repeat: no-repeat; -webkit-transform: translateZ(0); transform: translateZ(0); pointer-events: none; } /* the glow: soft pools of the artwork's colour set inline (ambient.ts), the rest black like the website */
 
 /* Discover: the tabs and Filters bar sits above the banner art. */
-.discover-bar { position: relative; z-index: 1; display: flex; align-items: center; padding: 8px 96px; }
+/* The type tabs, search box and Filters. No side padding: the screen pads it, so it lines up with the menu and rows. */
+.discover-bar { position: relative; z-index: 1; display: flex; align-items: center; padding: 8px 0; white-space: nowrap; }
+/* At the top of the banner (like the website's hero): pinned under the menu, wider than the text column, the title block stays on the bottom edge. */
+/* Filters as tall as the tabs and search box: a taller button would sit higher and take the focus coming Down from the menu. */
+.discover-bar > .btn { height: 70px; padding-top: 0; padding-bottom: 0; }
+.banner-text > .discover-bar { -webkit-align-self: flex-start; align-self: flex-start; margin-bottom: auto; padding: 0; }
 .discover-bar > * + * { margin-left: 24px; }
 .banner-note { display: inline-flex; align-items: center; font-size: 26px; font-weight: 600; opacity: 0.8; }
 
@@ -303,7 +314,16 @@ html.video-on, html.video-on body { background: transparent; }
 .chip-wrap > .chip { margin: 0 12px 12px 0; }
 button.chip { font: inherit; font-size: 26px; font-weight: 600; padding: 6px 22px; border: 4px solid transparent; }
 button.chip.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.library-types { margin: 8px 0 16px; }
+.page-bar { display: flex; align-items: center; margin: 8px 0 16px; white-space: nowrap; }
+.page-bar > * + * { margin-left: 24px; }
+/* A search field for the remote: OK opens the keyboard. Same height as the tabs beside it. */
+.search-box-wrap { display: -webkit-inline-flex; display: inline-flex; align-items: center; }
+.search-box-wrap > * + * { margin-left: 16px; }
+.search-box { display: -webkit-inline-flex; display: inline-flex; align-items: center; width: 460px; height: 70px; padding: 0 24px; font: inherit; font-size: 28px; color: var(--muted); text-align: left; background: rgba(0, 0, 0, 0.3); border: 4px solid transparent; border-radius: var(--r-ctl); box-shadow: 0 0 0 1px var(--line); }
+.search-box > svg { flex: none; margin-right: 14px; }
+.search-box-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.search-box.has-text { color: var(--text); }
+.search-box.focused { color: var(--text); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 92, 26, 0.4); }
 
 /* Details (a title to request) and its trailer. */
 .details-original { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 0 4px; font-size: 28px; color: var(--muted); }

@@ -31,6 +31,10 @@ export class Session {
   where: 'home' | 'away' | null = null;
   /** The Search screen's text, kept here so Back from a result finds it again. */
   searchQuery = '';
+  /** What Library's search box holds (it filters the grid by name), kept while you open a title and come back. */
+  libraryQuery = '';
+  /** What Discover's search box holds: the current type's titles matching it replace the banner and rows. */
+  discoverQuery = '';
   /** Discover's tab and filters, kept so Back from a title finds them again. */
   discoverType: MediaType = 'movie';
   discoverFilters: Record<MediaType, Filters> = { movie: emptyFilters(), show: emptyFilters(), anime: emptyFilters() };

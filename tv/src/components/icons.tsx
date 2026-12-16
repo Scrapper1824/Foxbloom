@@ -19,3 +19,5 @@ export const SettingsIcon = () => svg(<><path d="M4 6h9" /><path d="M17 6h3" /><
 export const BellIcon = () => svg(<><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4z" /><path d="M10 21h4" /></>);
 /** Three bars. */
 export const StatsIcon = () => svg(<><path d="M5 20V11" /><path d="M12 20V4" /><path d="M19 20v-6" /></>);
+/** A magnifying glass. */
+export const SearchIcon = () => svg(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>);

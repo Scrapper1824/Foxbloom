@@ -43,6 +43,54 @@ describe('Discover', () => {
     await settle();
   };
 
+  const typeAndSearch = async (text: string) => {
+    const input = host.querySelector('.edit-text input') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const done = (Array.prototype.slice.call(host.querySelectorAll('.edit-text button')) as HTMLElement[]).filter((b) => b.textContent === 'Search')[0];
+    await act(async () => {
+      done.click();
+    });
+    await settle();
+  };
+
+  it('puts the tabs, search box and Filters at the top of the banner, with the focus on the banner button', async () => {
+    await mount({ '/api/discover/browse?type=movie': browseFixture });
+    const banner = host.querySelector('.banner.with-bar')!;
+    expect(banner).not.toBeNull();
+    const bar = banner.querySelector('.banner-text > .discover-bar')!;
+    expect(bar.querySelector('.segmented')).not.toBeNull();
+    expect(bar.querySelector('[data-key="dsearch"]')!.textContent).toBe('Search movies…');
+    expect(bar.querySelector('[data-key="dfilters"]')).not.toBeNull();
+    expect(host.querySelectorAll('.discover-bar').length).toBe(1);
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toMatch(/^dhero:/);
+  });
+
+  it('searching shows what the search found for the current type in place of the banner and rows, and Clear brings them back', async () => {
+    const found = [
+      { type: 'movie', tmdbId: 7, title: 'Dune', year: 2021, poster: null, overview: '', libraryId: null },
+      { type: 'movie', tmdbId: 8, title: 'An anime film', year: 2020, poster: null, overview: '', libraryId: null, isAnime: true },
+    ];
+    const { session, calls } = await mount({ '/api/discover/browse?type=movie': browseFixture, '/api/discover/search?type=movie&q=dune': found });
+    const box = host.querySelector('[data-key="dsearch"]') as HTMLElement;
+    focusElement(box, host);
+    await click(box);
+    await typeAndSearch('dune');
+    expect(session.discoverQuery).toBe('dune');
+    expect(calls).toContain('/api/discover/search?type=movie&q=dune');
+    expect(host.querySelector('.banner')).toBeNull();
+    expect(host.querySelector('.discover-bar')).not.toBeNull();
+    expect(text('.poster-grid .tile-title')).toEqual(['Dune']);
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('dsearch');
+    await click(host.querySelector('[data-key="dsearch:clear"]')!);
+    expect(session.discoverQuery).toBe('');
+    expect(host.querySelector('.banner.with-bar')).not.toBeNull();
+    expect(host.querySelector('.focused')!.getAttribute('data-key')).toBe('dsearch');
+  });
+
   it('shows the Movies tab first, with the banner and one row per browse row', async () => {
     const { calls } = await mount({ '/api/discover/browse?type=movie': browseFixture });
     expect(calls).toContain('/api/discover/browse?type=movie');

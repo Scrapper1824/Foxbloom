@@ -37,8 +37,9 @@ interface FakeEngine extends StyledEngine {
   destroyed: number;
 }
 
-/** A styled engine whose `ready` the test settles; each render resolves after `renderMs` (0: straight away). */
+/** A styled engine whose `ready` the test settles; each render resolves after `ctl.renderMs` (0: straight away; can change). */
 function fakeFactory(renderMs = 0) {
+  const ctl = { renderMs: renderMs };
   const engines: FakeEngine[] = [];
   const factory: StyledFactory = {
     create(opts) {
@@ -57,7 +58,7 @@ function fakeFactory(renderMs = 0) {
         destroyed: 0,
         render(t, w, h, repaint) {
           e.renders.push({ t, w, h, repaint });
-          return new Promise<void>((res) => (renderMs ? setTimeout(res, renderMs) : res()));
+          return new Promise<void>((res) => (ctl.renderMs ? setTimeout(res, ctl.renderMs) : res()));
         },
         destroy() {
           e.destroyed++;
@@ -68,7 +69,7 @@ function fakeFactory(renderMs = 0) {
     },
   };
   const load = vi.fn(() => Promise.resolve(factory));
-  return { engines, load };
+  return { engines, load, ctl };
 }
 
 /** A playback the test drives: change its fields, then `show()` again. */
@@ -356,8 +357,8 @@ describe('useStyledSubtitles', () => {
     expect(subsShown()).toBe(false);
   });
 
-  it('counts renders still in flight across several 50 ms slots as skipped, and falls back', async () => {
-    // 120 ms is well under the 250 ms average limit: only the skipped slots (two per render) can trip it.
+  it('counts slots held up by a render in flight over 100 ms as skipped, and falls back', async () => {
+    // 120 ms is well under the 250 ms average limit: only the skipped slots can trip it.
     const f = fakeFactory(120);
     show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
     await wait(0);
@@ -369,6 +370,104 @@ describe('useStyledSubtitles', () => {
     expect(styledBroken()).toBe(true);
     expect(e.destroyed).toBe(1);
     expect(subsShown()).toBe(true);
+  });
+
+  for (const ms of [60, 90]) {
+    it('renders of ' + ms + ' ms on 60 Hz frames are never too slow', async () => {
+      const f = fakeFactory(ms);
+      show({ session: fakeSession().session, order: 2, pb: fakePlayback(), bridge: bridgeWith('1920,1080'), load: f.load });
+      await wait(0);
+      f.engines[0].resolveReady();
+      await wait(20000);
+      expect(f.engines[0].renders.length).toBeGreaterThan(100);
+      expect(styledBroken()).toBe(false);
+      expect(subsShown()).toBe(false);
+    });
+  }
+
+  it('a jump seen first through the clock reading the player (not pb.time) gets a repaint and a grace period', async () => {
+    const f = fakeFactory(10);
+    const pb = fakePlayback();
+    show({ session: fakeSession().session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load });
+    await wait(0);
+    const e = f.engines[0];
+    e.resolveReady();
+    await wait(9000); // a full 5 s of fast renders counted
+    const before = e.renders.length;
+    // The player is already at the new spot; pb.time hasn't caught up. The clock's next 250 ms reading finds it.
+    pb.at = 244;
+    await wait(300);
+    const jumped = e.renders.slice(before).filter((r) => r.t >= 244);
+    expect(jumped[0]).toMatchObject({ t: 244, repaint: true });
+    f.ctl.renderMs = 300;
+    await wait(2500); // slow renders inside the 3 s after the jump don't count
+    expect(styledBroken()).toBe(false);
+    await wait(6000); // after it they do
+    expect(styledBroken()).toBe(true);
+  });
+
+  it('a jump that lands as buffering starts (the clock resyncs that frame) still gets a repaint', async () => {
+    const f = fakeFactory();
+    const pb = fakePlayback();
+    const props = { session: fakeSession().session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    const e = f.engines[0];
+    e.resolveReady();
+    await wait(1000);
+    const before = e.renders.length;
+    pb.time = pb.at = 300;
+    pb.buffering = true;
+    show(props);
+    await wait(20);
+    expect(e.renders[before]).toMatchObject({ t: 300, repaint: true });
+  });
+
+  it('buffering stops the clock and the counting; the first 3 s after it resumes do not count', async () => {
+    const f = fakeFactory(300);
+    const pb = fakePlayback();
+    const props = { session: fakeSession().session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    const e = f.engines[0];
+    e.resolveReady();
+    await wait(7000); // slow from the start: would be too slow at 8 s
+    pb.buffering = true;
+    show(props);
+    await wait(500);
+    const held = e.renders.length;
+    const heldT = e.renders[held - 1].t;
+    await wait(1500);
+    expect(e.renders).toHaveLength(held); // the clock holds: nothing new to draw
+    expect(heldT).toBe(10);
+    expect(styledBroken()).toBe(false);
+    pb.buffering = false;
+    show(props);
+    await wait(7900); // counting starts over after a 3 s grace
+    expect(styledBroken()).toBe(false);
+    await wait(500);
+    expect(styledBroken()).toBe(true);
+  });
+
+  it('a jump followed by a long buffer: slow renders in the first 3 s after playback resumes do not count', async () => {
+    const f = fakeFactory(10);
+    const pb = fakePlayback();
+    const props = { session: fakeSession().session, order: 2, pb, bridge: bridgeWith('1920,1080'), load: f.load };
+    show(props);
+    await wait(0);
+    f.engines[0].resolveReady();
+    await wait(9000); // a full 5 s of fast renders counted
+    pb.time = pb.at = 500;
+    pb.buffering = true;
+    show(props);
+    await wait(4000); // longer than the jump's own 3 s grace
+    f.ctl.renderMs = 400;
+    pb.buffering = false;
+    show(props);
+    await wait(2900);
+    f.ctl.renderMs = 10;
+    await wait(2600); // past 5 s of counting, had the slow start counted
+    expect(styledBroken()).toBe(false);
   });
 
   it('slow renders while paused do not count', async () => {

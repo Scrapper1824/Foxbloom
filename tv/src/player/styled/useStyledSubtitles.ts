@@ -23,6 +23,8 @@ const SIZE_EVERY_MS = 2000;
 const JUMP_S = 1.5;
 /** At most one render per this many ms (~20 fps): animation frames come at 60 Hz, faster than a TV needs to draw. */
 const FRAME_MS = 50;
+/** A render still in flight this long (ms, two slots) makes the slots it holds up count as skipped; shorter ones don't. */
+const STUCK_MS = 2 * FRAME_MS;
 
 export interface StyledArgs {
   session: Session;
@@ -84,9 +86,13 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
     const slow = createSlowCheck();
     let running = false;
     let seenTime = NaN;
+    /** The position the last frame used, and when: where this frame should be unless the video jumped. */
+    let lastT = NaN;
+    let lastAt = 0;
     let shownT = NaN;
     let repaint = true;
     let busy = false;
+    let renderAt = 0;
     /** When the last frame slot was used: a render started, or a due render was skipped. */
     let lastSlot = -Infinity;
     let drawn = false;
@@ -125,6 +131,7 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
 
     const draw = (t: number, at: number) => {
       busy = true;
+      renderAt = at;
       shownT = t;
       const rp = repaint;
       repaint = false;
@@ -146,29 +153,35 @@ export function useStyledSubtitles(args: StyledArgs): { drawing: boolean } {
       const at = performance.now();
       const pb = latest.current.pb;
       const on = pb.playing && !pb.buffering;
+      // Where the video should be if it didn't jump, judged before this frame reads the player again (a reading or a
+      // resync after a seek already gives the new spot, and would hide the jump).
+      const expected = lastT + (running ? (at - lastAt) / 1000 : 0);
       if (on !== running) {
         running = on;
         clock.setRunning(on, at);
         slow.counting(on);
         clock.resync(at);
+        // The first seconds after playback (re)starts don't count towards too slow.
+        if (on) slow.grace(at);
       }
       let t = clock.now(at);
-      // A new position from the player far from the clock is a jump: show the new spot now, even while paused.
-      if (pb.time !== seenTime) {
-        seenTime = pb.time;
-        if (Math.abs(pb.time - t) > JUMP_S) {
-          clock.resync(at);
-          slow.grace(at);
-          repaint = true;
-          t = clock.now(at);
-        }
+      const moved = pb.time !== seenTime;
+      seenTime = pb.time;
+      // A position far from where the video should be is a jump: show the new spot now, even while paused.
+      if (Math.abs(t - expected) > JUMP_S || (moved && Math.abs(pb.time - expected) > JUMP_S)) {
+        clock.resync(at);
+        slow.grace(at);
+        repaint = true;
+        t = clock.now(at);
       }
+      lastT = t;
+      lastAt = at;
       if (!repaint && t === shownT) return;
-      // A render is due once per slot (or straight away for a repaint); one due while the last is still in flight is
-      // skipped, counted once per slot.
+      // A render is due once per slot (or straight away for a repaint). A due slot while a render has been in flight
+      // over STUCK_MS counts as skipped, once per slot.
       const slotDue = at - lastSlot >= FRAME_MS;
       if (busy) {
-        if (!slotDue) return;
+        if (!slotDue || at - renderAt <= STUCK_MS) return;
         lastSlot = at;
         slow.skipped(at);
         if (slow.tooSlow()) fail();

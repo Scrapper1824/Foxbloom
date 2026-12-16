@@ -1509,11 +1509,11 @@ export function Player({ info, party }: { info: PlayInfo; party?: PartyBinding }
               <div className="watch-menu watch-tracks" role="dialog" aria-label="Audio and subtitles">
                 <div className="watch-tracks-col">
                   <div className="watch-menu-head">Audio</div>
-                  {audioOptions()}
+                  <div className="watch-tracks-list">{audioOptions()}</div>
                 </div>
                 <div className="watch-tracks-col">
                   <div className="watch-menu-head">Subtitles</div>
-                  {subtitleOptions()}
+                  <div className="watch-tracks-list">{subtitleOptions()}</div>
                 </div>
               </div>
             )}

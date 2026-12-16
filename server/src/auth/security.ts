@@ -251,7 +251,7 @@ export function registerSecurity(app: FastifyInstance) {
         req.authVia = 'bearer';
       }
     }
-    // The TV's video, subtitle and preview-thumbnail loads carry a stream token (?st=) instead: valid for exactly
+    // The TV's video, subtitle, font and preview-thumbnail loads carry a stream token (?st=) instead: valid for exactly
     // these GET routes and only for the token's own title. Cookie or bearer sign-in wins when present.
     // HEAD too: players (Samsung's AVPlay) ask HEAD first for the size and byte-range support, and treat a refusal as
     // 'this file can't be jumped in' (every seek then fails with PLAYER_ERROR_INVALID_STATE).
@@ -261,7 +261,14 @@ export function registerSecurity(app: FastifyInstance) {
       const r = req.routeOptions.url;
       let title: string | null = null;
       if (typeof st === 'string') {
-        if (r === '/api/play/direct/:kind/:id' || r === '/api/play/direct/:kind/:id/:name' || r === '/api/play/:kind/:id/subtitle/:track' || r === '/api/play/:kind/:id/trickplay/:sheet')
+        if (
+          r === '/api/play/direct/:kind/:id' ||
+          r === '/api/play/direct/:kind/:id/:name' ||
+          r === '/api/play/:kind/:id/subtitle/:track' ||
+          r === '/api/play/:kind/:id/fonts' ||
+          r === '/api/play/:kind/:id/fonts/:name' ||
+          r === '/api/play/:kind/:id/trickplay/:sheet'
+        )
           title = `${params.kind}:${params.id}`;
         else if (r === '/api/play/hls/:session/:file') title = params.session ? sessionTitle(params.session) : null;
       }

@@ -125,6 +125,22 @@ describe('stream tokens', () => {
     expect(res.body).toContain('hi');
   });
 
+  it("stream token opens its own title's font list", async () => {
+    const st = issueStreamToken(userId, `movie:${movieId}`, bearer);
+    const res = await get(`/api/play/movie/${movieId}/fonts?st=${st}`);
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual([]);
+    const other = issueStreamToken(userId, `movie:${otherId}`, bearer);
+    expect((await get(`/api/play/movie/${movieId}/fonts?st=${other}`)).statusCode).toBe(401);
+  });
+
+  it("stream token opens its own title's font file route", async () => {
+    const st = issueStreamToken(userId, `movie:${movieId}`, bearer);
+    expect((await get(`/api/play/movie/${movieId}/fonts/x.ttf?st=${st}`)).statusCode).not.toBe(401);
+    const other = issueStreamToken(userId, `movie:${otherId}`, bearer);
+    expect((await get(`/api/play/movie/${movieId}/fonts/x.ttf?st=${other}`)).statusCode).toBe(401);
+  });
+
   it("stream token opens its own title's preview thumbnails (and not another title's)", async () => {
     const file = (db.prepare('SELECT file_path FROM media WHERE id = ?').get(movieId) as { file_path: string }).file_path;
     const dir = path.join(cacheDir('cache', 'trickplay'), fileKey(file));

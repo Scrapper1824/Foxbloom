@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build && node scripts/check-css.mjs && node scripts/check-es5.mjs"
+    "build": "tsc --noEmit && vite build && vite build -c vite.styled.config.ts && node scripts/check-css.mjs && node scripts/check-es5.mjs"
   },
   "dependencies": {
+    "jassub": "2.5.23",
     "preact": "^10.26.0"
   },
   "devDependencies": {

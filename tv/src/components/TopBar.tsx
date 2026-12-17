@@ -91,6 +91,8 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
         {tab('library', 'Library')}
         {tab('watchlist', 'Watchlist')}
         {tab('discover', 'Discover')}
+        {/* The page buttons on the left; the icons, the person and Home/Away on the right. */}
+        <span class="topbar-gap" />
         {info && (info.role === 'admin' || info.needsApproval) && icon('requests', 'Requests', <RequestsIcon />)}
         {info && icon('downloads', 'Downloads', <DownloadsIcon />)}
         {info && icon('history', 'History', <HistoryIcon />)}
@@ -101,7 +103,6 @@ export function TopBar({ session, active, over, scrolled }: { session: Session; 
           {info && <ProfileAvatar profile={session.profile} base={info.base} small />}
           <span class="nav-person-name">{session.profile.username}</span>
         </button>
-        <span class="topbar-gap" />
         {info && info.where && <span class="where-label">{info.where === 'home' ? 'Home' : 'Away'}</span>}
       </div>
       {update && <p class="update-notice">{UPDATE_NOTICE}</p>}

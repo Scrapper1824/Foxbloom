@@ -42,9 +42,13 @@ describe('TopBar', () => {
     await settle();
   };
 
-  it('lists Home, Library, Watchlist, Discover and Search in that order', async () => {
+  it('lists Home, Library, Watchlist and Discover in that order, with the icons and the person pushed to the right', async () => {
     await mount('library');
     expect(navBtns().map((b) => b.textContent)).toEqual(['Home', 'Library', 'Watchlist', 'Discover']);
+    const row = host.querySelector('.topbar-row')!;
+    const gap = row.querySelector('.topbar-gap')!;
+    expect((gap.previousElementSibling as HTMLElement).getAttribute('data-key')).toBe('nav-discover');
+    expect(gap.nextElementSibling!.classList.contains('nav-icon')).toBe(true);
     expect(host.querySelector('.nav-btn.current')!.textContent).toBe('Library');
   });
 

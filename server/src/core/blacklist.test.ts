@@ -14,6 +14,7 @@ const { saveSettings } = await import('../settings.js');
 const { blockedReleases, blockRelease, runImport } = await import('./downloads.js');
 const { blacklistDownload, listBlocked, unblock } = await import('./blacklist.js');
 const { planRenames } = await import('./fileSelection.js');
+const { linkFiles } = await import('./scanner.js');
 
 let dir: string;
 const calls: { path: string; body: string }[] = [];
@@ -682,6 +683,104 @@ describe.each(['failed', 'downloading'])('a %s download next to others that may 
     expect(download(again)).toBeDefined();
     expect(download(id)).toBeUndefined();
     expect(blocked()).toEqual([{ info_hash: 'deadbeef', title: RELEASE, reason: 'blacklisted by you' }]);
+  });
+});
+
+describe.each(['failed', 'downloading'])('a %s download next to one that has no file names yet', (state) => {
+  const EPISODES = ['Title (2022)/Title - S01E01.mkv', 'Title (2022)/Title - S01E02.mkv'];
+  const MOVIE = 'Title (2022)/Title (2022) [1080p].mkv';
+  const OTHER = { state: 'downloading', hash: 'cafe', tag: 'mediarr-2', title: 'Other' };
+  const other = (qbitState: string) => ({ hash: 'cafe', tags: 'mediarr-2', state: qbitState });
+
+  /** Half-written files in the title's folder, which qBittorrent deletes along with the torrent when asked to. */
+  function partials(names: string[]) {
+    fs.mkdirSync(path.join(dir, 'Title (2022)'));
+    const files = names.map(makeFile);
+    duringDelete = () => {
+      if (deleteCall()?.deleteFiles === 'true') for (const f of files) fs.rmSync(f);
+    };
+    return files;
+  }
+  const onDisk = (files: string[]) => files.map((f) => fs.existsSync(f));
+  const scan = (m: number) => linkFiles(dbm.getMedia(m)!);
+
+  function pack(otherEpisodes: number[], order: 'older' | 'newer' = 'newer') {
+    const m = addMedia();
+    [1, 2].forEach((id) => addEpisode(m, id, null));
+    const files = partials(EPISODES);
+    if (order === 'older') addDownload(m, { ...OTHER, episodeIds: otherEpisodes });
+    const id = addDownload(m, { state, episodeIds: [1, 2], renamed: { [EPISODES[0]]: [1], [EPISODES[1]]: [2] } });
+    if (order === 'newer') addDownload(m, { ...OTHER, episodeIds: otherEpisodes });
+    return { m, id, files };
+  }
+
+  it.each([
+    ['newer', 'metaDL', [31]],
+    ['older', 'forcedMetaDL', [31]],
+    ['newer', 'metaDL', [1]],
+  ] as const)('removes a show’s partial files when the %s one is still in %s (episodes %j)', async (order, qbitState, ids) => {
+    const { m, id, files } = pack([...ids], order);
+    torrents = [...listTorrent(), other(qbitState)];
+    await blacklistDownload(id);
+    expect(onDisk(files)).toEqual([false, false]);
+    expect(await scan(m)).toBe(0);
+  });
+
+  it('removes a movie’s partial file when the other is still fetching metadata', async () => {
+    const m = addMedia('movie');
+    const files = partials([MOVIE]);
+    const id = addDownload(m, { state, renamed: { [MOVIE]: [] } });
+    addDownload(m, OTHER);
+    torrents = [...listTorrent(), other('metaDL')];
+    await blacklistDownload(id);
+    expect(onDisk(files)).toEqual([false]);
+    expect(await scan(m)).toBe(0);
+  });
+
+  it.each([
+    ['has its metadata', [{ hash: 'cafe', tags: 'mediarr-2', state: 'downloading' }]],
+    ['isn’t in qBittorrent’s list', []],
+  ])('keeps the files when the other %s', async (_, others) => {
+    const { id, files } = pack([31]);
+    torrents = [...listTorrent(), ...others];
+    await blacklistDownload(id);
+    expect(deleteCall()?.deleteFiles).toBe('false');
+    expect(onDisk(files)).toEqual([true, true]);
+  });
+
+  it('keeps a file the other is given while its torrent is being removed', async () => {
+    const { m, id, files } = pack([31]);
+    addDownload(m, { state: 'downloading', episodeIds: [1], tag: 'mediarr-3', title: 'Named', selected: true }); // so qBittorrent keeps the files
+    torrents = [...listTorrent(), other('metaDL')];
+    duringDelete = () => dbm.db.prepare("UPDATE downloads SET files_selected = 1, renamed = ? WHERE tag = 'mediarr-2'").run(JSON.stringify({ [EPISODES[1]]: [2] }));
+    await blacklistDownload(id);
+    expect(onDisk(files)).toEqual([true, true]);
+  });
+});
+
+describe.each(['failed', 'downloading'])('a %s download whose torrent lost its tag in qBittorrent', (state) => {
+  it.each(['', 'mine, mediarr-99'])('still removes it when its tags (%j) are no other download’s', async (tags) => {
+    const id = addDownload(addMedia('movie'), { state });
+    torrents = [{ hash: 'DEADBEEF', tags }];
+    await blacklistDownload(id);
+    expect(deleteCall()).toEqual({ hashes: 'DEADBEEF', deleteFiles: 'true' });
+  });
+
+  it('leaves it alone when a download in flight has the same torrent', async () => {
+    const m = addMedia('movie');
+    const id = addDownload(m, { state });
+    addDownload(m, { state: 'downloading', tag: 'mediarr-2' });
+    torrents = [{ hash: 'deadbeef', tags: '' }];
+    await blacklistDownload(id);
+    expect(deleteCall()).toBeUndefined();
+  });
+
+  it('leaves it alone when one of its tags is another download’s, of any title', async () => {
+    const id = addDownload(addMedia('movie'), { state });
+    addDownload(addMedia(), { state: 'failed', tag: 'mediarr-2', hash: null });
+    torrents = [{ hash: 'deadbeef', tags: 'mine, mediarr-2' }];
+    await blacklistDownload(id);
+    expect(deleteCall()).toBeUndefined();
   });
 });
 

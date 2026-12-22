@@ -57,6 +57,7 @@ function Releases({ session, scope, actions, grabbed }: { session: Session; scop
           size: r.size,
           magnetUrl: r.magnetUrl,
           downloadUrl: r.downloadUrl,
+          infoHash: r.infoHash,
           episodeId: scope.episodeId,
         }, GRAB_MS)
         .then(() => {

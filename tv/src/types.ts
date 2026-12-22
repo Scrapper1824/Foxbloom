@@ -235,6 +235,7 @@ export interface Release {
   indexer: string;
   magnetUrl?: string;
   downloadUrl?: string;
+  infoHash?: string;
   publishDate?: string;
   score: number;
   /** Why it would not be picked by itself; empty for an acceptable release. */

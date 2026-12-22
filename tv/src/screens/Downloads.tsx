@@ -65,9 +65,9 @@ function Downloads({ session, actions }: { session: Session; actions: ActionStat
       choiceScreen({
         title: 'Blacklist this release?',
         message:
-          '"' + d.release_title + '" will be removed and won\'t be grabbed again for ' + (d.media_title || 'this title') + '. Foxbloom will look for another release.',
+          '"' + d.release_title + '" will be removed and won\'t be grabbed again for ' + (d.media_title || 'this title') + '. Foxbloom will look for another release if one is still needed.',
         choices: [
-          { label: 'Blacklist', danger: true, onPick: () => admin(key, () => session.send('POST', '/api/queue/' + d.id + '/blacklist')) },
+          { label: 'Blacklist', danger: true, onPick: () => admin(key, () => session.send('POST', '/api/queue/' + d.id + '/blacklist', { imported: false })) },
           { label: 'Keep it', onPick: () => {} },
         ],
         focus: 1,

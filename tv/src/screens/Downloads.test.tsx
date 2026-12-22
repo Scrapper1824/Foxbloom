@@ -161,10 +161,10 @@ describe('Downloads screen', () => {
   });
 
   it('Blacklist asks first, opens on Keep it, then posts to /api/queue/<id>/blacklist after the PIN', async () => {
-    const net = await mount({ '/api/queue': fixture, 'POST /api/queue/9/blacklist': { ok: true, deletedFiles: true, searching: true } });
+    const net = await mount({ '/api/queue': fixture, 'POST /api/queue/9/blacklist': { ok: true, deletedFiles: 0, keptFiles: 0, searching: true } });
     await press(byKey('dl:9:blacklist'));
     expect(host.querySelector('h2')!.textContent).toBe('Blacklist this release?');
-    expect(host.querySelector('.choice-message')!.textContent).toBe('"Release.9.1080p" will be removed and won\'t be grabbed again for Dune. Foxbloom will look for another release.');
+    expect(host.querySelector('.choice-message')!.textContent).toBe('"Release.9.1080p" will be removed and won\'t be grabbed again for Dune. Foxbloom will look for another release if one is still needed.');
     const labels = (Array.prototype.slice.call(host.querySelectorAll('.choice-btn')) as HTMLElement[]).map((b) => b.textContent);
     expect(labels).toEqual(['Blacklist', 'Keep it']);
     expect(host.querySelector('.choice-btn.danger')!.textContent).toBe('Blacklist');
@@ -174,6 +174,8 @@ describe('Downloads screen', () => {
     expect(dels(net)).toEqual([]);
     await digits('1234');
     expect(dels(net)).toEqual(['POST /api/queue/9/blacklist']);
+    // So the server refuses if it has been imported meanwhile: this dialog never says a finished file goes.
+    expect(net.requests.filter((r) => r.method === 'POST')[0].body).toEqual({ imported: false });
   });
 
   it('Keep it sends nothing, and a download with no title name says "this title"', async () => {

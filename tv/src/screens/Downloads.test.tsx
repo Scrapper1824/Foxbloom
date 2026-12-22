@@ -160,9 +160,53 @@ describe('Downloads screen', () => {
     expect(lines).toEqual(['Still cannot import', 'Import failed: disk full']);
   });
 
+  it('Blacklist asks first, opens on Keep it, then posts to /api/queue/<id>/blacklist after the PIN', async () => {
+    const net = await mount({ '/api/queue': fixture, 'POST /api/queue/9/blacklist': { ok: true, deletedFiles: true, searching: true } });
+    await press(byKey('dl:9:blacklist'));
+    expect(host.querySelector('h2')!.textContent).toBe('Blacklist this release?');
+    expect(host.querySelector('.choice-message')!.textContent).toBe('"Release.9.1080p" will be removed and won\'t be grabbed again for Dune. Foxbloom will look for another release.');
+    const labels = (Array.prototype.slice.call(host.querySelectorAll('.choice-btn')) as HTMLElement[]).map((b) => b.textContent);
+    expect(labels).toEqual(['Blacklist', 'Keep it']);
+    expect(host.querySelector('.choice-btn.danger')!.textContent).toBe('Blacklist');
+    expect(host.querySelector('.choice-btn.focused')!.textContent).toBe('Keep it');
+    await press(host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    expect(host.textContent).toContain('PIN for ann');
+    expect(dels(net)).toEqual([]);
+    await digits('1234');
+    expect(dels(net)).toEqual(['POST /api/queue/9/blacklist']);
+  });
+
+  it('Keep it sends nothing, and a download with no title name says "this title"', async () => {
+    const net = await mount({ '/api/queue': [dl(9, { media_title: undefined })] });
+    await press(byKey('dl:9:blacklist'));
+    expect(host.querySelector('.choice-message')!.textContent).toContain('again for this title. ');
+    await press(host.querySelector('.choice-btn.focused') as HTMLElement);
+    expect(host.textContent).not.toContain('PIN for');
+    expect(dels(net)).toEqual([]);
+    expect(host.querySelector('[data-screen="downloads"]')).not.toBeNull();
+  });
+
+  it('admin: Blacklist comes after the other buttons, on failed rows too, but not on an importing row', async () => {
+    await mount({ '/api/queue': fixture });
+    const labels = (id: number) => (Array.prototype.slice.call(row(id).querySelectorAll('.btn')) as HTMLElement[]).map((b) => b.textContent);
+    expect(labels(9)).toEqual(['Cancel', 'Blacklist']);
+    expect(labels(10)).toEqual(['Retry import', 'Clear', 'Blacklist']);
+    expect(labels(11)).toEqual(['Clear', 'Blacklist']);
+    expect(labels(13)).toEqual(['Cancel']);
+  });
+
+  it("shows the server's message on the row when blacklisting fails", async () => {
+    await mount({ '/api/queue': fixture, 'POST /api/queue/9/blacklist': failWith(502, { error: 'qBittorrent is not answering' }) });
+    await press(byKey('dl:9:blacklist'));
+    await press(host.querySelectorAll('.choice-btn')[0] as HTMLElement);
+    await digits('1234');
+    expect(row(9).querySelector('.list-row-error')!.textContent).toBe('qBittorrent is not answering');
+  });
+
   it('non-admin: no action buttons, but the rows can still take the focus', async () => {
     await mount({ '/api/queue': fixture }, userStatus);
     expect(host.querySelectorAll('.btn').length).toBe(0);
+    expect(byKey('dl:9:blacklist')).toBeNull();
     expect(byKey('dl:9')).not.toBeNull();
     expect(host.querySelector('.focused')).not.toBeNull();
   });

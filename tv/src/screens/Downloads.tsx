@@ -21,7 +21,7 @@ export function downloadsScreen(session: Session): Screen {
 /** Every 2 s while something is queued or downloading (the server asks qBittorrent live), slower otherwise. */
 const pollMs = (data: Download[] | null) => (data && data.some((d) => d.state === 'queued' || d.state === 'downloading') ? 2000 : 10000);
 
-/** What is downloading, with progress. Admins cancel, clear and retry the import (each behind the PIN). */
+/** What is downloading, with progress. Admins cancel, clear, retry the import and blacklist the release (each behind the PIN). */
 function Downloads({ session, actions }: { session: Session; actions: ActionState }) {
   const nav = useNav();
   const [info, setInfo] = useState<SessionInfo | null>(null);
@@ -60,6 +60,21 @@ function Downloads({ session, actions }: { session: Session; actions: ActionStat
     );
   };
 
+  const blacklistDialog = (d: Download, key: string) => {
+    nav.push(
+      choiceScreen({
+        title: 'Blacklist this release?',
+        message:
+          '"' + d.release_title + '" will be removed and won\'t be grabbed again for ' + (d.media_title || 'this title') + '. Foxbloom will look for another release.',
+        choices: [
+          { label: 'Blacklist', danger: true, onPick: () => admin(key, () => session.send('POST', '/api/queue/' + d.id + '/blacklist')) },
+          { label: 'Keep it', onPick: () => {} },
+        ],
+        focus: 1,
+      }),
+    );
+  };
+
   const rowFor = (d: Download) => {
     const key = 'dl:' + d.id;
     const busy = !!actions.busy[key];
@@ -72,6 +87,9 @@ function Downloads({ session, actions }: { session: Session; actions: ActionStat
       buttons.push({ key: 'clear', label: 'Clear', disabled: busy, onPick: () => admin(key, () => session.send('DELETE', '/api/queue/' + d.id + '?deleteFiles=false')) });
     } else if (isAdmin) {
       buttons.push({ key: 'cancel', label: 'Cancel', danger: true, disabled: busy, onPick: () => cancelDialog(d, key) });
+    }
+    if (isAdmin && d.state !== 'importing') {
+      buttons.push({ key: 'blacklist', label: 'Blacklist', disabled: busy, onPick: () => blacklistDialog(d, key) });
     }
     const pct = Math.round(d.progress * 100);
     const meta: string[] = [];

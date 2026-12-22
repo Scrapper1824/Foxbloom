@@ -12,6 +12,7 @@ const { initDb, now } = dbm;
 const { saveSettings } = await import('../settings.js');
 const { blockedReleases, blockRelease, runImport } = await import('./downloads.js');
 const { blacklistDownload, listBlocked, unblock } = await import('./blacklist.js');
+const { planRenames } = await import('./fileSelection.js');
 
 let dir: string;
 const calls: { path: string; body: string }[] = [];
@@ -54,7 +55,7 @@ function addMedia(type: 'movie' | 'show' = 'show'): number {
   );
 }
 
-function addDownload(mediaId: number, fields: { state: string; episodeIds?: number[]; hash?: string | null; tag?: string; renamed?: Record<string, number[]>; title?: string; imported?: string[]; updatedAt?: string }): number {
+function addDownload(mediaId: number, fields: { state: string; episodeIds?: number[]; hash?: string | null; tag?: string; renamed?: Record<string, number[]>; title?: string; imported?: string[]; createdAt?: string; updatedAt?: string }): number {
   return Number(
     dbm.db
       .prepare(
@@ -71,7 +72,7 @@ function addDownload(mediaId: number, fields: { state: string; episodeIds?: numb
         fields.renamed ? JSON.stringify(fields.renamed) : null,
         fields.imported ? JSON.stringify(fields.imported) : null,
         fields.state,
-        now(),
+        fields.createdAt ?? now(),
         fields.updatedAt ?? now(),
       ).lastInsertRowid,
   );
@@ -382,6 +383,81 @@ describe('blacklistDownload', () => {
     const saved = download(id) as { state: string; imported_files: string };
     expect(saved.state).toBe('imported');
     expect(JSON.parse(saved.imported_files)).toEqual([(movie(m) as { file_path: string }).file_path]);
+  });
+});
+
+describe('a torrent whose file names a newer download may be using', () => {
+  const deleteFiles = () => deleteCall()?.deleteFiles;
+
+  it('can happen while both are active: a name is only taken once the file is on disk', () => {
+    const m = addMedia('movie');
+    const files = [{ index: 0, name: 'x/Title.2022.1080p.mkv', size: 1e9, priority: 1 }];
+    const plan = () => planRenames(dbm.getMedia(m)!, { episode_ids: '[]', release_title: 'Title.2022.1080p', select_files: 0, save_path: path.join(dir, 'Title (2022)') }, files);
+    const first = Object.keys(plan().targets); // its file isn't written yet
+    expect(Object.keys(plan().targets)).toEqual(first); // so a second download is given the same one
+    expect(first).toHaveLength(1);
+  });
+
+  it.each(['failed', 'downloading'])('keeps the files of a %s download when a later one covers its episode', async (state) => {
+    const m = addMedia();
+    const id = addDownload(m, { state, episodeIds: [11] });
+    addDownload(m, { state: 'downloading', episodeIds: [11], title: 'Newer' });
+    await blacklistDownload(id);
+    expect(deleteFiles()).toBe('false');
+  });
+
+  it('keeps the files of a movie download when there is a later one', async () => {
+    const m = addMedia('movie');
+    const id = addDownload(m, { state: 'failed' });
+    addDownload(m, { state: 'queued', title: 'Newer' });
+    await blacklistDownload(id);
+    expect(deleteFiles()).toBe('false');
+  });
+
+  it('keeps the files when a later download imported one of its paths', async () => {
+    const m = addMedia();
+    const id = addDownload(m, { state: 'failed', episodeIds: [11], renamed: { 'E11.mkv': [11] } });
+    addDownload(m, { state: 'imported', episodeIds: [12], imported: [path.join(dir, 'E11.mkv')], title: 'Newer' });
+    await blacklistDownload(id);
+    expect(deleteFiles()).toBe('false');
+  });
+
+  it('keeps the files when it can’t tell which episodes they are and there is a later download', async () => {
+    const m = addMedia();
+    const id = addDownload(m, { state: 'failed' });
+    addDownload(m, { state: 'imported', episodeIds: [12], title: 'Newer' });
+    await blacklistDownload(id);
+    expect(deleteFiles()).toBe('false');
+  });
+
+  it('keeps the files when an older download finished after this one was grabbed', async () => {
+    const m = addMedia('movie');
+    addDownload(m, { state: 'imported', title: 'Older', updatedAt: '2026-10-02T00:00:00.000Z' });
+    const id = addDownload(m, { state: 'downloading', createdAt: '2026-10-01T00:00:00.000Z' });
+    await blacklistDownload(id);
+    expect(deleteFiles()).toBe('false');
+  });
+
+  it('still removes the files when the later download is for other episodes', async () => {
+    const m = addMedia();
+    const id = addDownload(m, { state: 'downloading', episodeIds: [11] });
+    addDownload(m, { state: 'downloading', episodeIds: [12], title: 'Newer' });
+    await blacklistDownload(id);
+    expect(deleteFiles()).toBe('true');
+  });
+
+  it('goes on counting the newer download’s file as one you have', async () => {
+    const m = addMedia();
+    const file = makeFile('E11.mkv');
+    addEpisode(m, 11, file);
+    addEpisode(m, 12, path.join(dir, 'E12.mkv')); // half-written by the blacklisted pack alone
+    const id = addDownload(m, { state: 'downloading', episodeIds: [11, 12], renamed: { 'E11.mkv': [11], 'E12.mkv': [12] } });
+    addDownload(m, { state: 'imported', episodeIds: [11], imported: [file], title: 'Newer' });
+    await blacklistDownload(id);
+    expect(episodes()).toEqual([
+      { id: 11, has_file: 1 },
+      { id: 12, has_file: 0 },
+    ]);
   });
 });
 

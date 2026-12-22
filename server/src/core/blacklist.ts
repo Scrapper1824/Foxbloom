@@ -30,19 +30,58 @@ function importedFiles(dl: Pick<DownloadRow, 'imported_files'>): Set<string> | n
 }
 
 /**
+ * The title's other downloads that may have put their files where this one's are: grabbed after it, or finished
+ * after `since` (an older download can finish last and overwrite).
+ */
+function laterDownloads(dl: DownloadRow, since: string) {
+  return db
+    .prepare(
+      `SELECT state, episode_ids, renamed, imported_files FROM downloads WHERE media_id = ? AND id != ?
+       AND ((id > ? AND state IN ('queued','downloading','importing','imported')) OR (state = 'imported' AND updated_at > ?))`,
+    )
+    .all(dl.media_id, dl.id, dl.id, since) as Pick<DownloadRow, 'state' | 'episode_ids' | 'renamed' | 'imported_files'>[];
+}
+
+const filesOf = (downloads: Pick<DownloadRow, 'imported_files'>[]) => new Set(downloads.flatMap((d) => [...(importedFiles(d) ?? [])]));
+const episodesOf = (downloads: Pick<DownloadRow, 'episode_ids' | 'renamed'>[]) => new Set(downloads.flatMap((d) => [...coveredEpisodes(d)]));
+
+/**
+ * What removing a download's torrent may touch. A name is only taken once its file is on disk, so a newer download
+ * can be given the same one: then qBittorrent keeps the files. `unfinished` are the paths that still only ever held
+ * this download's half-written files.
+ */
+function torrentFilesOf(dl: DownloadRow): { keepFiles: boolean; unfinished: string[] } {
+  // Since it was grabbed, not since it last changed: every check on a running download updates it.
+  const later = laterDownloads(dl, dl.created_at);
+  const targets = downloadTargets(dl);
+  if (!later.length) return { keepFiles: false, unfinished: targets };
+  const movie = getMedia(dl.media_id)!.type === 'movie';
+  const mine = coveredEpisodes(dl);
+  const replaced = episodesOf(later);
+  const newerFiles = filesOf(later);
+  // A show download with no episodes to compare could be any of them.
+  const keepFiles = movie || !mine.size || [...mine].some((id) => replaced.has(id)) || targets.some((t) => newerFiles.has(key(t)));
+
+  // Paths a newer download has already filled hold its file, which still counts.
+  const placed = later.filter((d) => d.state === 'importing' || d.state === 'imported');
+  const placedFiles = filesOf(placed);
+  const placedEpisodes = episodesOf(placed);
+  const renamed = renamedFiles(dl);
+  const unfinished = Object.keys(renamed)
+    .filter((rel) => !(movie ? placed.length : !mine.size || renamed[rel].some((id) => placedEpisodes.has(id))))
+    .map((rel) => path.resolve(dl.save_path, rel))
+    .filter((t) => !placedFiles.has(key(t)));
+  return { keepFiles, unfinished };
+}
+
+/**
  * The title's current video files that this imported download put there, each with the episodes using it
  * (none for a movie). Anything a later download covers is left out, even under the same path: clean names are
  * reused, so it may well be the newer release's file.
  */
 function filesFrom(dl: DownloadRow, m: MediaRow): { file: string; episodeIds: number[] }[] {
-  // Later: grabbed after this one, or finished after it (an older download can finish last and overwrite).
-  const later = db
-    .prepare(
-      `SELECT episode_ids, renamed, imported_files FROM downloads WHERE media_id = ? AND id != ?
-       AND ((id > ? AND state IN ('queued','downloading','importing','imported')) OR (state = 'imported' AND updated_at > ?))`,
-    )
-    .all(dl.media_id, dl.id, dl.id, dl.updated_at) as Pick<DownloadRow, 'episode_ids' | 'renamed' | 'imported_files'>[];
-  const replacedFiles = new Set(later.flatMap((d) => [...(importedFiles(d) ?? [])]));
+  const later = laterDownloads(dl, dl.updated_at);
+  const replacedFiles = filesOf(later);
   const recorded = importedFiles(dl);
   const targets = new Set(downloadTargets(dl).map(key));
   const mine = coveredEpisodes(dl);
@@ -56,7 +95,7 @@ function filesFrom(dl: DownloadRow, m: MediaRow): { file: string; episodeIds: nu
     return file && !later.length && putThere(file) ? [{ file, episodeIds: [] }] : [];
   }
 
-  const replaced = new Set(later.flatMap((d) => [...coveredEpisodes(d)]));
+  const replaced = episodesOf(later);
   const episodes = db.prepare('SELECT id, file_path FROM episodes WHERE media_id = ? AND file_path IS NOT NULL').all(dl.media_id) as { id: number; file_path: string }[];
   // By file: one can hold several episodes, and it stays if any of them was replaced.
   const byFile = new Map<string, typeof episodes>();
@@ -113,12 +152,13 @@ export async function blacklistDownload(id: number): Promise<{ deletedFiles: num
     // Throws when qBittorrent can't be reached, before anything is changed.
     hash = await torrentHash(dl);
     requireState(id, expected); // the import may have started while we asked
-    if (hash) await deleteTorrent(hash, true);
+    const { keepFiles, unfinished } = torrentFilesOf(dl);
+    if (hash) await deleteTorrent(hash, !keepFiles);
     requireState(id, expected);
-    forgetFiles(dl.media_id, downloadTargets(dl));
+    forgetFiles(dl.media_id, unfinished);
   } else if (dl.state === 'failed' && hash) {
     // A torrent with errors or missing files is still in qBittorrent. Not worth failing over if it can't be asked.
-    await deleteTorrent(hash, true).catch((err) => console.warn(`[blacklist] couldn't remove "${dl.release_title}" from qBittorrent: ${(err as Error).message}`));
+    await deleteTorrent(hash, !torrentFilesOf(dl).keepFiles).catch((err) => console.warn(`[blacklist] couldn't remove "${dl.release_title}" from qBittorrent: ${(err as Error).message}`));
   } else if (dl.state === 'imported') {
     searchFor = [];
     const m = getMedia(dl.media_id)!;

@@ -50,6 +50,19 @@ export function blockedReleases(mediaId: number): { hashes: Set<string>; titles:
   return { hashes: new Set(rows.flatMap((r) => (r.info_hash ? [r.info_hash] : []))), titles: new Set(rows.map((r) => r.title.trim().toLowerCase())) };
 }
 
+/** Stops counting these files as a title's movie or episodes: they are gone, or were never finished. */
+export function forgetFiles(mediaId: number, paths: string[]): void {
+  const gone = new Set(paths.map((p) => path.resolve(p).toLowerCase()));
+  if (!gone.size) return;
+  // Compared here, not in SQL: SQLite's LOWER only knows ASCII, so it would miss a title like "Étoile".
+  const isGone = (file: string) => gone.has(path.resolve(file).toLowerCase());
+  const files = db.prepare('SELECT id, file_path FROM episodes WHERE media_id = ? AND file_path IS NOT NULL').all(mediaId) as { id: number; file_path: string }[];
+  const clear = db.prepare('UPDATE episodes SET has_file = 0, file_path = NULL WHERE id = ?');
+  for (const e of files) if (isGone(e.file_path)) clear.run(e.id);
+  const movie = db.prepare('SELECT file_path FROM media WHERE id = ? AND file_path IS NOT NULL').get(mediaId) as { file_path: string } | undefined;
+  if (movie && isGone(movie.file_path)) db.prepare('UPDATE media SET has_file = 0, file_path = NULL WHERE id = ?').run(mediaId);
+}
+
 /**
  * Drops a download that stopped getting anywhere (no seeders left, fake seeders, metadata that never arrives):
  * removes it and its partial files from qBittorrent, blocks the release, and searches for another one.
@@ -65,16 +78,7 @@ async function giveUp(dl: DownloadRow, hash: string): Promise<void> {
   blockRelease(dl.media_id, hash, dl.release_title, 'stopped downloading');
   // Its half-written files may have been counted as episodes you have (older versions did): forget them, so the
   // search below looks for those episodes again.
-  const gone = new Set(downloadTargets(dl).map((p) => p.toLowerCase()));
-  if (gone.size) {
-    const files = db.prepare('SELECT id, file_path FROM episodes WHERE media_id = ? AND file_path IS NOT NULL').all(dl.media_id) as { id: number; file_path: string }[];
-    const clear = db.prepare('UPDATE episodes SET has_file = 0, file_path = NULL WHERE id = ?');
-    for (const e of files) if (gone.has(path.resolve(e.file_path).toLowerCase())) clear.run(e.id);
-    db.prepare('UPDATE media SET has_file = 0, file_path = NULL WHERE id = ? AND file_path IS NOT NULL AND LOWER(file_path) IN (' + [...gone].map(() => '?').join(',') + ')').run(
-      dl.media_id,
-      ...[...gone].map((p) => p.toLowerCase()),
-    );
-  }
+  forgetFiles(dl.media_id, downloadTargets(dl));
   setState(dl.id, { state: 'failed', error: `Stopped downloading (no progress for ${hours} hours): removed, and Foxbloom is looking for another release` });
   logHistory(dl.media_id, 'failed', `"${dl.release_title}" stopped downloading for ${hours} hours, so it was removed and won't be grabbed again. Looking for another release.`);
   const episodeIds = JSON.parse(dl.episode_ids || '[]') as number[];

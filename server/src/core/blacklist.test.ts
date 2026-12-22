@@ -109,6 +109,7 @@ describe('blacklistDownload', () => {
     const m = addMedia();
     const id = addDownload(m, { state: 'downloading', episodeIds: [11], renamed: { 'E01.mkv': [11] } });
     addEpisode(m, 11, path.join(dir, 'E01.mkv')); // half-written file counted as one you have
+    listTorrent();
     await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
     expect(deleteCall()).toEqual({ hashes: 'deadbeef', deleteFiles: 'true' });
     expect(blocked()).toEqual([{ info_hash: 'deadbeef', title: RELEASE, reason: 'blacklisted by you' }]);
@@ -288,6 +289,7 @@ describe('blacklistDownload', () => {
   it('refuses when the import starts while qBittorrent is being asked', async () => {
     const m = addMedia('movie');
     const id = addDownload(m, { state: 'downloading' });
+    listTorrent();
     duringDelete = () => dbm.db.prepare("UPDATE downloads SET state = 'importing' WHERE id = ?").run(id);
     await expect(blacklistDownload(id)).rejects.toMatchObject({ status: 409 });
     expect(download(id)).toBeDefined();
@@ -448,7 +450,7 @@ describe('a torrent whose file names a newer download may be using', () => {
   it('still removes the files when the later download is for other episodes', async () => {
     const m = addMedia();
     const id = addDownload(m, { state: 'downloading', episodeIds: [11] });
-    addDownload(m, { state: 'downloading', episodeIds: [12], title: 'Newer' });
+    addDownload(m, { state: 'downloading', episodeIds: [12], title: 'Newer', selected: true });
     await blacklistDownload(id);
     expect(deleteFiles()).toBe('true');
   });
@@ -475,7 +477,7 @@ describe('partial files left when qBittorrent keeps a torrent’s files', () => 
     const files = [1, 2, 3].map((n) => makeFile(`E0${n}.mkv`));
     files.forEach((f, i) => addEpisode(m, i + 1, f));
     const id = addDownload(m, { state, episodeIds: [1, 2, 3], renamed: { 'E01.mkv': [1], 'E02.mkv': [2], 'E03.mkv': [3] } });
-    addDownload(m, { state: 'downloading', episodeIds: [1], title: 'Newer' });
+    addDownload(m, { state: 'downloading', episodeIds: [1], title: 'Newer', selected: true });
     listTorrent();
     return { m, id, files };
   }
@@ -564,7 +566,7 @@ describe('partial files left when qBittorrent keeps a torrent’s files', () => 
     const spy = vi.spyOn(fsp, 'rm').mockImplementation(async (file, options) => {
       if (busy && file === files[1]) {
         busy = false;
-        addDownload(m, { state: 'downloading', episodeIds: [3], title: 'Newest' });
+        addDownload(m, { state: 'downloading', episodeIds: [3], title: 'Newest', selected: true });
         throw Object.assign(new Error('busy'), { code: 'EBUSY' });
       }
       return rm(file, options);
@@ -592,6 +594,116 @@ describe('partial files left when qBittorrent keeps a torrent’s files', () => 
     addDownload(m, { state: 'failed', error: 'Import failed: disk full', title: 'Newer' });
     await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
     expect(fs.existsSync(file)).toBe(true);
+  });
+});
+
+describe.each(['failed', 'downloading'])('a %s download next to others that may have put files at its paths', (state) => {
+  const NAME = 'Title (2022) [1080p].mkv';
+  const OLD = '2026-10-01T00:00:00.000Z';
+  beforeEach(listTorrent);
+
+  it('keeps a finished movie whose download never recorded where it went', async () => {
+    const m = addMedia('movie');
+    const file = makeFile(NAME);
+    const id = addDownload(m, { state, renamed: { [NAME]: [] } });
+    // The partial file held the name, so this one got none and its import replaced the file there.
+    addDownload(m, { state: 'imported', renamed: {}, selected: true, title: 'Newer' });
+    setMovieFile(m, file);
+    await blacklistDownload(id);
+    expect(deleteCall()?.deleteFiles).toBe('false');
+    expect(fs.existsSync(file)).toBe(true);
+    expect(movie(m)).toEqual({ has_file: 1, file_path: file });
+  });
+
+  it('deletes a movie’s partial file when the later import is recorded elsewhere', async () => {
+    const m = addMedia('movie');
+    const partial = makeFile(NAME);
+    const file = makeFile('Title (2022) [2160p].mkv');
+    setMovieFile(m, file);
+    const id = addDownload(m, { state, renamed: { [NAME]: [] } });
+    addDownload(m, { state: 'imported', imported: [file], title: 'Newer' });
+    await blacklistDownload(id);
+    expect(fs.existsSync(partial)).toBe(false);
+    expect(fs.existsSync(file)).toBe(true);
+    expect(movie(m)).toEqual({ has_file: 1, file_path: file });
+  });
+
+  it.each([
+    ['imported and says nothing about its episodes', { state: 'imported', renamed: {} }],
+    ['imported and names only some of its files', { state: 'imported', episodeIds: [1], renamed: { 'E01.mkv': [1] } }],
+    ['failed to import and names only some of its files', { state: 'failed', error: 'Import failed: disk full', episodeIds: [1], renamed: { 'E01.mkv': [1] } }],
+    ['being imported and names only some of its files', { state: 'importing', episodeIds: [1], renamed: { 'E01.mkv': [1] } }],
+    ['still waiting for its file names', { state: 'downloading', episodeIds: [1] }],
+  ])('keeps a show’s files when a later download is %s', async (_, later) => {
+    const m = addMedia();
+    const files = [1, 2].map((n) => makeFile(`E0${n}.mkv`));
+    files.forEach((f, i) => addEpisode(m, i + 1, f));
+    const id = addDownload(m, { state, episodeIds: [2], renamed: { 'E02.mkv': [2] } });
+    addDownload(m, { ...later, title: 'Newer' });
+    await blacklistDownload(id);
+    expect(deleteCall()?.deleteFiles).toBe('false');
+    expect(files.map((f) => fs.existsSync(f))).toEqual([true, true]);
+    if (later.state !== 'downloading') expect(episodes()).toContainEqual({ id: 2, has_file: 1 });
+  });
+
+  it('deletes a show’s own partial files when every later download says where its files are', async () => {
+    const m = addMedia();
+    const files = [1, 2].map((n) => makeFile(`E0${n}.mkv`));
+    files.forEach((f, i) => addEpisode(m, i + 1, f));
+    const id = addDownload(m, { state, episodeIds: [1, 2], renamed: { 'E01.mkv': [1], 'E02.mkv': [2] } });
+    addDownload(m, { state: 'imported', episodeIds: [1], imported: [files[0]], title: 'Newer' });
+    await blacklistDownload(id);
+    expect(files.map((f) => fs.existsSync(f))).toEqual([true, false]);
+    expect(episodes()).toEqual([
+      { id: 1, has_file: 1 },
+      { id: 2, has_file: 0 },
+    ]);
+  });
+
+  it.each(['importing', 'downloading'])('keeps the file of an older download that is still %s under the same name', async (older) => {
+    const m = addMedia('movie');
+    const file = makeFile(NAME); // both were named before either wrote it, and the older one finished it
+    addDownload(m, { state: older, renamed: { [NAME]: [] }, selected: true, tag: 'mediarr-0', hash: 'cafe', title: 'Older', updatedAt: OLD });
+    const id = addDownload(m, { state, renamed: { [NAME]: [] } });
+    await blacklistDownload(id);
+    expect(deleteCall()).toEqual({ hashes: 'deadbeef', deleteFiles: 'false' });
+    expect(fs.existsSync(file)).toBe(true);
+  });
+
+  it('leaves the torrent alone when it was grabbed again for a newer download', async () => {
+    const m = addMedia('movie');
+    const file = makeFile(NAME);
+    const id = addDownload(m, { state, renamed: { [NAME]: [] } });
+    const again = addDownload(m, { state: 'downloading', tag: 'mediarr-2', renamed: { [NAME]: [] }, selected: true });
+    torrents = [{ hash: 'deadbeef', tags: 'mediarr-2' }];
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
+    expect(deleteCall()).toBeUndefined();
+    expect(fs.existsSync(file)).toBe(true);
+    expect(download(again)).toBeDefined();
+    expect(download(id)).toBeUndefined();
+    expect(blocked()).toEqual([{ info_hash: 'deadbeef', title: RELEASE, reason: 'blacklisted by you' }]);
+  });
+});
+
+describe('an imported show next to other downloads', () => {
+  it('keeps the file when a later import says nothing about its episodes', async () => {
+    const m = addMedia();
+    const file = makeFile('E11.mkv');
+    addEpisode(m, 11, file);
+    const id = addDownload(m, { state: 'imported', episodeIds: [11], renamed: { 'E11.mkv': [11] } });
+    addDownload(m, { state: 'imported', renamed: {}, title: 'Newer' });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    expect(fs.existsSync(file)).toBe(true);
+  });
+
+  it('still deletes its file while an older download for the episode is running', async () => {
+    const m = addMedia();
+    const file = makeFile('E11.mkv');
+    addEpisode(m, 11, file);
+    addDownload(m, { state: 'downloading', episodeIds: [11], title: 'Older' });
+    const id = addDownload(m, { state: 'imported', episodeIds: [11], imported: [file] });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, searching: true });
+    expect(fs.existsSync(file)).toBe(false);
   });
 });
 

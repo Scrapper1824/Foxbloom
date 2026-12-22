@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { HttpError } from '../clients/http.js';
-import { deleteTorrent, listTorrents } from '../clients/qbittorrent.js';
+import { deleteTorrent, listTorrents, type QbitTorrent } from '../clients/qbittorrent.js';
 import { db, getMedia, logHistory, type DownloadRow, type MediaRow } from '../db.js';
 import { blockRelease, downloadTargets, forgetFiles, renamedFiles } from './downloads.js';
 import { isInside } from './importer.js';
@@ -12,11 +12,14 @@ const key = (file: string) => path.resolve(file).toLowerCase();
 const BEING_IMPORTED = 'This download is being imported right now. Try again in a moment.';
 const episodeIdsOf = (dl: Pick<DownloadRow, 'episode_ids'>) => JSON.parse(dl.episode_ids || '[]') as number[];
 
-/** A just-queued download has no hash yet: its torrent is found by the tag it was added with. */
-async function torrentHash(dl: DownloadRow): Promise<string | null> {
-  if (dl.qbit_hash) return dl.qbit_hash;
+/**
+ * The download's torrent, if qBittorrent has it: by hash, or for a just-queued download that has none yet, by the tag
+ * it was added with. Asked because qBittorrent also says yes to removing a torrent it no longer has.
+ */
+async function findTorrent(dl: DownloadRow): Promise<QbitTorrent | undefined> {
   const torrents = await listTorrents();
-  return torrents.find((t) => t.tags.split(',').some((tag) => tag.trim() === dl.tag))?.hash ?? null;
+  const hash = dl.qbit_hash?.toLowerCase();
+  return torrents.find((t) => (hash ? t.hash.toLowerCase() === hash : t.tags.split(',').some((tag) => tag.trim() === dl.tag)));
 }
 
 /** The episodes a download is for: the ones it was grabbed for and the ones its files were named after. */
@@ -31,15 +34,18 @@ function importedFiles(dl: Pick<DownloadRow, 'imported_files'>): Set<string> | n
 
 /**
  * The title's other downloads that may have put their files where this one's are: grabbed after it, or finished
- * after `since` (an older download can finish last and overwrite).
+ * after `since` (an older download can finish last and overwrite). One whose import failed had finished downloading
+ * and may have placed files before failing; other failed ones don't count.
  */
 function laterDownloads(dl: DownloadRow, since: string) {
   return db
     .prepare(
-      `SELECT state, episode_ids, renamed, imported_files, save_path FROM downloads WHERE media_id = ? AND id != ?
-       AND ((id > ? AND state IN ('queued','downloading','importing','imported')) OR (state = 'imported' AND updated_at > ?))`,
+      `SELECT state, episode_ids, renamed, imported_files, save_path, files_selected FROM downloads WHERE media_id = ? AND id != ?
+       AND ((id > ? AND state IN ('queued','downloading','importing','imported'))
+         OR (state = 'imported' AND updated_at > ?)
+         OR (state = 'failed' AND error LIKE 'Import failed%' AND (id > ? OR updated_at > ?)))`,
     )
-    .all(dl.media_id, dl.id, dl.id, since) as Pick<DownloadRow, 'state' | 'episode_ids' | 'renamed' | 'imported_files' | 'save_path'>[];
+    .all(dl.media_id, dl.id, dl.id, since, dl.id, since) as Pick<DownloadRow, 'state' | 'episode_ids' | 'renamed' | 'imported_files' | 'save_path' | 'files_selected'>[];
 }
 
 const filesOf = (downloads: Pick<DownloadRow, 'imported_files'>[]) => new Set(downloads.flatMap((d) => [...(importedFiles(d) ?? [])]));
@@ -63,7 +69,7 @@ function torrentFilesOf(dl: DownloadRow): { keepFiles: boolean; unfinished: stri
   const keepFiles = movie || !mine.size || [...mine].some((id) => replaced.has(id)) || targets.some((t) => newerFiles.has(key(t)));
 
   // Paths a newer download has already filled hold its file, which still counts.
-  const placed = later.filter((d) => d.state === 'importing' || d.state === 'imported');
+  const placed = later.filter((d) => d.state !== 'queued' && d.state !== 'downloading');
   const placedFiles = filesOf(placed);
   const placedEpisodes = episodesOf(placed);
   const renamed = renamedFiles(dl);
@@ -81,8 +87,13 @@ function torrentFilesOf(dl: DownloadRow): { keepFiles: boolean; unfinished: stri
 function ownFiles(dl: DownloadRow): string[] {
   const later = laterDownloads(dl, dl.created_at);
   const movie = getMedia(dl.media_id)!.type === 'movie';
-  // A later movie download that hasn't named its files yet may be writing to any of these paths.
-  if (movie && later.some((d) => d.state !== 'imported' && !Object.keys(renamedFiles(d)).length)) return [];
+  // A movie download that may be using any of these paths: one still waiting for its file names, or one whose import
+  // put files somewhere it never named. (A running one that got no clean names has no claim.)
+  const unnamed = (d: (typeof later)[number]) =>
+    d.state === 'queued' || d.state === 'downloading'
+      ? !d.files_selected
+      : d.state !== 'imported' && !Object.keys(renamedFiles(d)).length;
+  if (movie && later.some(unnamed)) return [];
   const theirs = new Set([...filesOf(later), ...later.flatMap((d) => downloadTargets(d).map(key))]);
   const replaced = episodesOf(later);
   return Object.entries(renamedFiles(dl))
@@ -96,6 +107,8 @@ async function deleteOwnFiles(dl: DownloadRow, expected: string[]): Promise<void
   for (const file of ownFiles(dl)) {
     for (let attempt = 0; ; attempt++) {
       requireState(dl.id, expected); // never once it's being imported
+      // Asked again each time: a new download may have been given this name while we waited.
+      if (!ownFiles(dl).includes(file)) break;
       try {
         await fs.rm(file, { force: true });
         forgetFiles(dl.media_id, [file]);
@@ -189,24 +202,26 @@ export async function blacklistDownload(id: number): Promise<{ deletedFiles: num
   let searchFor = episodeIdsOf(dl);
   if (active) {
     // Throws when qBittorrent can't be reached, before anything is changed.
-    hash = await torrentHash(dl);
+    const torrent = await findTorrent(dl);
+    hash = dl.qbit_hash ?? torrent?.hash ?? null;
     requireState(id, expected); // the import may have started while we asked
     const { keepFiles, unfinished } = torrentFilesOf(dl);
     if (hash) await deleteTorrent(hash, !keepFiles);
     requireState(id, expected);
     forgetFiles(dl.media_id, unfinished);
-    if (keepFiles) await deleteOwnFiles(dl, expected);
+    // Without the torrent there's no telling that what's at those paths is still what it wrote.
+    if (keepFiles && torrent) await deleteOwnFiles(dl, expected);
   } else if (dl.state === 'failed' && hash) {
-    // A torrent with errors or missing files is still in qBittorrent. Not worth failing over if it can't be asked.
-    const { keepFiles } = torrentFilesOf(dl);
-    const removed = await deleteTorrent(hash, !keepFiles).then(
-      () => true,
-      (err: Error) => {
-        console.warn(`[blacklist] couldn't remove "${dl.release_title}" from qBittorrent: ${err.message}`);
-        return false;
-      },
-    );
-    if (removed && keepFiles) await deleteOwnFiles(dl, expected);
+    // A torrent with errors or missing files is still in qBittorrent; most others are long gone. Not worth failing
+    // over if it can't be asked, but then nothing is deleted.
+    const warn = (err: Error) => console.warn(`[blacklist] couldn't remove "${dl.release_title}" from qBittorrent: ${err.message}`);
+    const torrent = await findTorrent(dl).catch(warn);
+    requireState(id, expected);
+    if (torrent) {
+      const { keepFiles } = torrentFilesOf(dl);
+      const removed = await deleteTorrent(hash, !keepFiles).then(() => true, warn);
+      if (removed && keepFiles) await deleteOwnFiles(dl, expected);
+    }
   } else if (dl.state === 'imported') {
     searchFor = [];
     const m = getMedia(dl.media_id)!;

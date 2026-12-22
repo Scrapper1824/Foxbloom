@@ -461,6 +461,85 @@ describe('a torrent whose file names a newer download may be using', () => {
   });
 });
 
+describe('partial files left when qBittorrent keeps a torrent’s files', () => {
+  /** A running pack of E01-E03, half-written, and a later download for E01 alone. */
+  function packWithLaterEpisode(state: string) {
+    const m = addMedia();
+    const files = [1, 2, 3].map((n) => makeFile(`E0${n}.mkv`));
+    files.forEach((f, i) => addEpisode(m, i + 1, f));
+    const id = addDownload(m, { state, episodeIds: [1, 2, 3], renamed: { 'E01.mkv': [1], 'E02.mkv': [2], 'E03.mkv': [3] } });
+    addDownload(m, { state: 'downloading', episodeIds: [1], title: 'Newer' });
+    return { m, id, files };
+  }
+  const onDisk = (files: string[]) => files.map((f) => fs.existsSync(f));
+
+  it.each(['downloading', 'failed'])('deletes the %s pack’s own files that no later download has', async (state) => {
+    const { id, files } = packWithLaterEpisode(state);
+    await blacklistDownload(id);
+    expect(deleteCall()?.deleteFiles).toBe('false');
+    expect(onDisk(files)).toEqual([true, false, false]);
+    expect(episodes()).toContainEqual({ id: 2, has_file: 0 });
+    expect(episodes()).toContainEqual({ id: 3, has_file: 0 });
+  });
+
+  it('deletes a movie’s partial file when the later download uses another name', async () => {
+    const m = addMedia('movie');
+    const partial = makeFile('old.mkv');
+    const id = addDownload(m, { state: 'downloading', renamed: { 'old.mkv': [] } });
+    addDownload(m, { state: 'downloading', renamed: { 'new.mkv': [] }, title: 'Newer' });
+    await blacklistDownload(id);
+    expect(fs.existsSync(partial)).toBe(false);
+  });
+
+  it.each([
+    ['has no file names yet', undefined],
+    ['names the same path', { 'old.mkv': [] as number[] }],
+  ])('keeps a movie’s file when the later download %s', async (_, renamed) => {
+    const m = addMedia('movie');
+    const file = makeFile('old.mkv');
+    const id = addDownload(m, { state: 'downloading', renamed: { 'old.mkv': [] } });
+    addDownload(m, { state: 'queued', renamed, title: 'Newer' });
+    await blacklistDownload(id);
+    expect(fs.existsSync(file)).toBe(true);
+  });
+
+  it('deletes nothing for a failed download whose torrent couldn’t be removed', async () => {
+    const { id, files } = packWithLaterEpisode('failed');
+    qbitDown = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await blacklistDownload(id);
+    expect(onDisk(files)).toEqual([true, true, true]);
+    warn.mockRestore();
+  });
+
+  it('carries on when one of the files can’t be deleted', async () => {
+    const { id, files } = packWithLaterEpisode('downloading');
+    fs.rmSync(files[1]);
+    fs.mkdirSync(files[1]); // can't be removed as a file
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await blacklistDownload(id);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('E02.mkv'));
+    expect(fs.existsSync(files[2])).toBe(false);
+    expect(download(id)).toBeUndefined();
+    warn.mockRestore();
+  });
+
+  it('deletes nothing once the row is being imported', async () => {
+    const { id, files } = packWithLaterEpisode('downloading');
+    duringDelete = () => dbm.db.prepare("UPDATE downloads SET state = 'importing' WHERE id = ?").run(id);
+    await expect(blacklistDownload(id)).rejects.toMatchObject({ status: 409 });
+    expect(onDisk(files)).toEqual([true, true, true]);
+  });
+
+  it('still blacklists when the background check marks the row failed during the removal', async () => {
+    const { id, files } = packWithLaterEpisode('downloading');
+    duringDelete = () => dbm.db.prepare("UPDATE downloads SET state = 'failed' WHERE id = ?").run(id);
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
+    expect(download(id)).toBeUndefined();
+    expect(onDisk(files)).toEqual([true, false, false]);
+  });
+});
+
 describe('blocked releases', () => {
   it('keeps one entry for a release already blocked when it stalled, so unblocking frees it', async () => {
     const m = addMedia('movie');

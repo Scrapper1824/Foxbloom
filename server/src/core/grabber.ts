@@ -19,7 +19,7 @@ import { watchFiles } from './fileSelection.js';
 import { chooseSeriesRoot, ensureRoom } from './rootFolders.js';
 import { isAired, mediaTitles, refreshMedia, seasonsFor } from './library.js';
 import { parseRelease } from './releaseParser.js';
-import { coverageLabel, rankReleases, type ScoredRelease, type SearchScope } from './scoring.js';
+import { BLACKLISTED, blockReason, coverageLabel, rankReleases, type ScoredRelease, type SearchScope } from './scoring.js';
 import { blockedReleases } from './downloads.js';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -137,7 +137,16 @@ export function episodesForRelease(m: MediaRow, title: string, episodes: Episode
   return [];
 }
 
-type GrabbableRelease = Pick<ProwlarrRelease, 'title' | 'indexer' | 'size' | 'magnetUrl' | 'downloadUrl'>;
+type GrabbableRelease = Pick<ProwlarrRelease, 'title' | 'indexer' | 'size' | 'magnetUrl' | 'downloadUrl' | 'infoHash'>;
+
+/** Refuses a release an admin blacklisted for this title. One that was only blocked for stalling may be tried again. */
+export function requireNotBlacklisted(mediaId: number, r: Pick<GrabbableRelease, 'title' | 'infoHash' | 'magnetUrl' | 'downloadUrl'>): void {
+  // A magnet link says itself which torrent it is.
+  const infoHash = /urn:btih:([0-9a-f]{40})/i.exec(`${r.magnetUrl} ${r.downloadUrl}`)?.[1] ?? r.infoHash;
+  if (blockReason({ title: r.title, infoHash }, blockedReleases(mediaId)) === BLACKLISTED) {
+    throw Object.assign(new Error('An admin blacklisted this release.'), { statusCode: 403 });
+  }
+}
 
 export interface GrabOptions {
   /** Bundle wanted for some seasons only: tell qBittorrent to skip the other files. */
@@ -219,6 +228,7 @@ function suggestBundles(m: MediaRow, season: number, bundles: ScoredRelease[]): 
       seeders: b.seeders,
       magnetUrl: b.magnetUrl,
       downloadUrl: b.downloadUrl,
+      infoHash: b.infoHash,
       score: b.score,
       covers: b.covers,
       resolution: b.parsed.resolution,
@@ -238,11 +248,13 @@ function suggestBundles(m: MediaRow, season: number, bundles: ScoredRelease[]): 
  */
 export type BundleMode = 'wanted' | 'all';
 
-export async function acceptSuggestion(id: number, mode: BundleMode = 'wanted'): Promise<number> {
+/** Only an admin (`isAdmin`) may take one that was blacklisted since. */
+export async function acceptSuggestion(id: number, mode: BundleMode = 'wanted', isAdmin = false): Promise<number> {
   const s = db.prepare('SELECT * FROM suggestions WHERE id = ?').get(id) as SuggestionRow | undefined;
   if (!s) throw Object.assign(new Error('Suggestion not found'), { statusCode: 404 });
   const m = getMedia(s.media_id)!;
   const release = JSON.parse(s.release) as GrabbableRelease;
+  if (!isAdmin) requireNotBlacklisted(m.id, release);
   const active = activeEpisodeIds(m.id);
   const inBundle = episodesForRelease(m, release.title, getEpisodes(m.id)).filter((e) => !e.has_file && !active.has(e.id));
   const ids = (mode === 'all' ? inBundle : inBundle.filter((e) => e.monitored || e.season === s.season)).map((e) => e.id);
@@ -390,7 +402,35 @@ export async function autoSearch(mediaId: number, opts: AutoSearchOptions = {}):
     throw err;
   } finally {
     statuses.set(mediaId, { running: false, step: null, message: message!, finishedAt: now() });
+    startQueued(mediaId);
   }
+}
+
+/** Searches waiting for the one that's running for their title: for these episodes, and/or for everything wanted. */
+const queued = new Map<number, { episodeIds: Set<number>; everything: boolean }>();
+
+/**
+ * Searches for these episodes of a title (none = everything wanted), as if asked for by hand. When a search for the
+ * title is already running this one starts once it ends, together with any others asked for meanwhile.
+ */
+export function queueSearch(mediaId: number, episodeIds: number[]): void {
+  const q = queued.get(mediaId) ?? { episodeIds: new Set<number>(), everything: false };
+  for (const id of episodeIds) q.episodeIds.add(id);
+  if (!episodeIds.length) q.everything = true;
+  queued.set(mediaId, q);
+  startQueued(mediaId);
+}
+
+function startQueued(mediaId: number): void {
+  const q = queued.get(mediaId);
+  if (!q || statuses.get(mediaId)?.running) return;
+  const episodeIds = [...q.episodeIds];
+  // Named episodes get a search of their own: "everything" leaves out the ones that aren't ticked as wanted.
+  if (episodeIds.length && q.everything) q.episodeIds.clear();
+  else queued.delete(mediaId);
+  autoSearch(mediaId, { force: true, ...(episodeIds.length ? { episodeIds } : {}) }).catch((err) =>
+    console.warn(`[search] re-search of title ${mediaId} failed: ${(err as Error).message}`),
+  );
 }
 
 async function searchWanted(mediaId: number, opts: AutoSearchOptions, out: Outcome): Promise<number> {

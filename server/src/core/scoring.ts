@@ -9,6 +9,21 @@ export type SearchScope =
   | { kind: 'episode'; season: number; episode: number }
   | { kind: 'season'; season: number; episodes: number[] };
 
+/** The reason stored for a release an admin blacklisted (others stopped downloading). */
+export const BLACKLISTED = 'blacklisted by you';
+
+/** Why releases are blocked for a title, by info hash and by lower-case name. */
+export interface Blocked {
+  hashes: Map<string, string>;
+  titles: Map<string, string>;
+}
+
+/** Why this release is blocked, or null. An admin's blacklisting counts over an older block for stalling. */
+export function blockReason(r: Pick<ProwlarrRelease, 'title' | 'infoHash'>, blocked: Blocked): string | null {
+  const reasons = [r.infoHash ? blocked.hashes.get(r.infoHash.toLowerCase()) : undefined, blocked.titles.get(r.title.trim().toLowerCase())];
+  return reasons.includes(BLACKLISTED) ? BLACKLISTED : (reasons[0] ?? reasons[1] ?? null);
+}
+
 export interface ScoreContext {
   type: MediaType;
   titles: string[];
@@ -20,8 +35,8 @@ export interface ScoreContext {
   animeSeasons?: AnimeSeason[];
   /** Shows: episodes per season (season 0 excluded), to size and label multi-season bundles. */
   seasonEpisodeCounts?: Record<number, number>;
-  /** Releases that were grabbed before and stopped downloading (by info hash and lower-case title): never again. */
-  blocked?: { hashes: Set<string>; titles: Set<string> };
+  /** Releases never to grab again: they stopped downloading, or an admin blacklisted them. */
+  blocked?: Blocked;
 }
 
 /** exact = just what was asked for; bundle = that plus other seasons (only grabbed after the user agrees). */
@@ -181,9 +196,8 @@ export function scoreRelease(r: ProwlarrRelease, ctx: ScoreContext): ScoredRelea
   const notSeries = notSeriesRejection(r.title, p, ctx);
   if (notSeries) rejections.push(notSeries);
   if ((r.seeders ?? 0) < s.minSeeders) rejections.push(`Only ${r.seeders ?? 0} seeders`);
-  if (ctx.blocked && ((r.infoHash && ctx.blocked.hashes.has(r.infoHash.toLowerCase())) || ctx.blocked.titles.has(r.title.trim().toLowerCase()))) {
-    rejections.push('Failed before (stopped downloading)');
-  }
+  const blocked = ctx.blocked ? blockReason(r, ctx.blocked) : null;
+  if (blocked !== null) rejections.push(blocked === BLACKLISTED ? 'Blacklisted' : 'Failed before (stopped downloading)');
   if (p.isCam) rejections.push('CAM/TS quality');
   if (p.foreignAudio && p.foreignDub) rejections.push(`Foreign dub (${p.foreignAudio})`);
 

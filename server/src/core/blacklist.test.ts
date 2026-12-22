@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const autoSearch = vi.fn(async () => 0);
-vi.mock('./grabber.js', () => ({ autoSearch }));
+const autoSearch = vi.fn(async (..._args: unknown[]) => 0);
+const queueSearch = (mediaId: number, episodeIds: number[]) => void autoSearch(mediaId, { force: true, ...(episodeIds.length ? { episodeIds } : {}) });
+vi.mock('./grabber.js', () => ({ autoSearch, queueSearch }));
 vi.mock('../playback/jobs.js', () => ({ queueMediaWork: vi.fn() }));
 
 const dbm = await import('../db.js');
@@ -111,7 +113,7 @@ describe('blacklistDownload', () => {
     const id = addDownload(m, { state: 'downloading', episodeIds: [11], renamed: { 'E01.mkv': [11] } });
     addEpisode(m, 11, path.join(dir, 'E01.mkv')); // half-written file counted as one you have
     listTorrent();
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 0, searching: true });
     expect(deleteCall()).toEqual({ hashes: 'deadbeef', deleteFiles: 'true' });
     expect(blocked()).toEqual([{ info_hash: 'deadbeef', title: RELEASE, reason: 'blacklisted by you' }]);
     expect(download(id)).toBeUndefined();
@@ -124,7 +126,7 @@ describe('blacklistDownload', () => {
     const m = addMedia();
     const id = addDownload(m, { state: 'failed', episodeIds: [11], hash: null });
     qbitDown = true;
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 0, searching: true });
     expect(calls).toEqual([]);
     expect(blocked()).toHaveLength(1);
     expect(download(id)).toBeUndefined();
@@ -136,7 +138,7 @@ describe('blacklistDownload', () => {
     const file = makeFile('Étoile (2022) [1080p].mkv'); // non-ASCII capitals must still match
     setMovieFile(m, file);
     const id = addDownload(m, { state: 'imported', renamed: { 'Étoile (2022) [1080p].mkv': [] } });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, keptFiles: 0, searching: true });
     expect(fs.existsSync(file)).toBe(false);
     expect(movie(m)).toEqual({ has_file: 0, file_path: null });
     expect(calls).toEqual([]);
@@ -150,7 +152,7 @@ describe('blacklistDownload', () => {
     addDownload(m, { state: 'imported', title: 'Newer' });
     const file = makeFile('new.mkv');
     setMovieFile(m, file);
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(file)).toBe(true);
     expect(movie(m)).toEqual({ has_file: 1, file_path: file });
     expect(blocked()).toHaveLength(1);
@@ -165,7 +167,7 @@ describe('blacklistDownload', () => {
     setMovieFile(m, file);
     const id = addDownload(m, { state: 'imported', renamed: { 'Title (2022).mkv': [] } });
     addDownload(m, { state: 'imported', renamed: { 'Title (2022).mkv': [] }, title: 'Newer' });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(file)).toBe(true);
     expect(movie(m)).toEqual({ has_file: 1, file_path: file });
     expect(autoSearch).not.toHaveBeenCalled();
@@ -176,7 +178,7 @@ describe('blacklistDownload', () => {
     const file = makeFile('mine.mkv');
     setMovieFile(m, file);
     const id = addDownload(m, { state: 'imported', renamed: { 'other.mkv': [] } });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(file)).toBe(true);
   });
 
@@ -217,7 +219,7 @@ describe('blacklistDownload', () => {
     addEpisode(m, 12, two);
     const id = addDownload(m, { state: 'imported', episodeIds: [11, 12], imported: [one, two] });
     addDownload(m, { state: 'downloading', episodeIds: [12], title: 'Newer' });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, keptFiles: 1, searching: true });
     expect(fs.existsSync(one)).toBe(false);
     expect(fs.existsSync(two)).toBe(true);
     expect(episodes()).toEqual([
@@ -234,7 +236,7 @@ describe('blacklistDownload', () => {
     addEpisode(m, 12, file);
     const id = addDownload(m, { state: 'imported', episodeIds: [11, 12], imported: [file] });
     addDownload(m, { state: 'queued', episodeIds: [12], title: 'Newer' });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(file)).toBe(true);
   });
 
@@ -273,7 +275,7 @@ describe('blacklistDownload', () => {
     addEpisode(m, 12, file);
     const id = addDownload(m, { state: 'imported', episodeIds: [12] });
     addDownload(m, { state: 'imported', renamed: { 'E12.mkv': [12] }, title: 'Newer' });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(file)).toBe(true);
   });
 
@@ -283,7 +285,7 @@ describe('blacklistDownload', () => {
     setMovieFile(m, file);
     addDownload(m, { state: 'imported', title: 'Older', updatedAt: '2026-10-02T00:00:00.000Z' });
     const id = addDownload(m, { state: 'imported', updatedAt: '2026-10-01T00:00:00.000Z' });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(file)).toBe(true);
   });
 
@@ -314,7 +316,7 @@ describe('blacklistDownload', () => {
     const file = path.join(root, 'Title (2022)', 'movie.mkv');
     dbm.db.prepare('UPDATE media SET root_folder = ? WHERE id = ?').run(root, m);
     setMovieFile(m, file);
-    const id = addDownload(m, { state: 'imported' });
+    const id = addDownload(m, { state: 'imported', imported: [file] });
     await expect(blacklistDownload(id)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('movie.mkv') });
     expect(download(id)).toBeDefined();
     expect(blocked()).toEqual([]);
@@ -327,7 +329,7 @@ describe('blacklistDownload', () => {
     const file = path.join(dir, 'E11.mkv');
     addEpisode(m, 11, file);
     const id = addDownload(m, { state: 'imported', episodeIds: [11] });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 0, searching: true });
     expect(episodes()).toEqual([{ id: 11, has_file: 0 }]);
     expect(history()).toEqual([{ event: 'removed', message: `Blacklisted "${RELEASE}". Looking for another release.` }]);
     await vi.waitFor(() => expect(autoSearch).toHaveBeenCalledWith(m, { force: true, episodeIds: [11] }));
@@ -340,7 +342,7 @@ describe('blacklistDownload', () => {
     addEpisode(m, 11, one);
     addEpisode(m, 12, two);
     const id = addDownload(m, { state: 'imported', renamed: { 'E12.mkv': [12] }, imported: [one, two] });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 2, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 2, keptFiles: 0, searching: true });
     expect(fs.existsSync(one) || fs.existsSync(two)).toBe(false);
     await vi.waitFor(() => expect(autoSearch).toHaveBeenCalledWith(m, { force: true, episodeIds: [11, 12] }));
   });
@@ -352,7 +354,7 @@ describe('blacklistDownload', () => {
     addEpisode(m, 11, one);
     addEpisode(m, 12, two);
     const id = addDownload(m, { state: 'imported', episodeIds: [11, 12], renamed: { 'E12.mkv': [12] } });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, keptFiles: 1, searching: true });
     expect(fs.existsSync(one)).toBe(true);
     expect(fs.existsSync(two)).toBe(false);
   });
@@ -362,7 +364,7 @@ describe('blacklistDownload', () => {
     const one = makeFile('E11.mkv');
     addEpisode(m, 11, one);
     const id = addDownload(m, { state: 'imported', episodeIds: [11, 12] });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(one)).toBe(true);
   });
 
@@ -377,7 +379,7 @@ describe('blacklistDownload', () => {
     const id = addDownload(addMedia('movie'), { state: 'failed' });
     qbitDown = true;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 0, searching: true });
     expect(warn).toHaveBeenCalledOnce();
     expect(blocked()).toHaveLength(1);
     warn.mockRestore();
@@ -547,7 +549,7 @@ describe('partial files left when qBittorrent keeps a torrent’s files', () => 
   it('still blacklists when the background check marks the row failed during the removal', async () => {
     const { id, files } = packWithLaterEpisode('downloading');
     duringDelete = () => dbm.db.prepare("UPDATE downloads SET state = 'failed' WHERE id = ?").run(id);
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 0, searching: true });
     expect(download(id)).toBeUndefined();
     expect(onDisk(files)).toEqual([true, false, false]);
   });
@@ -593,7 +595,7 @@ describe('partial files left when qBittorrent keeps a torrent’s files', () => 
     setMovieFile(m, file);
     const id = addDownload(m, { state: 'imported', imported: [file] });
     addDownload(m, { state: 'failed', error: 'Import failed: disk full', title: 'Newer' });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(file)).toBe(true);
   });
 });
@@ -677,7 +679,7 @@ describe.each(['failed', 'downloading'])('a %s download next to others that may 
     const id = addDownload(m, { state, renamed: { [NAME]: [] } });
     const again = addDownload(m, { state: 'downloading', tag: 'mediarr-2', renamed: { [NAME]: [] }, selected: true });
     torrents = [{ hash: 'deadbeef', tags: 'mediarr-2' }];
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 0, searching: true });
     expect(deleteCall()).toBeUndefined();
     expect(fs.existsSync(file)).toBe(true);
     expect(download(again)).toBeDefined();
@@ -748,6 +750,43 @@ describe.each(['failed', 'downloading'])('a %s download next to one that has no 
     expect(onDisk(files)).toEqual([true, true]);
   });
 
+  it.each([
+    ['failed to import', { state: 'failed', error: 'Import failed: No video files found in download' }],
+    ['was imported before files were recorded', { state: 'imported' }],
+  ])('removes a show’s partial files next to a later one that %s', async (_, later) => {
+    const { m, id, files } = pack([31]);
+    dbm.db.prepare('DELETE FROM downloads WHERE id != ?').run(id);
+    addDownload(m, { ...later, episodeIds: [2], title: 'Later', tag: 'mediarr-3', hash: 'f00d' });
+    listTorrent();
+    await blacklistDownload(id);
+    expect(deleteCall()?.deleteFiles).toBe('false');
+    expect(onDisk(files)).toEqual([false, false]);
+    expect(await scan(m)).toBe(0);
+  });
+
+  it('keeps what a later failed import had placed: the library records it, or the download names it', async () => {
+    const { m, id, files } = pack([31]);
+    dbm.db.prepare('DELETE FROM downloads WHERE id != ?').run(id);
+    dbm.db.prepare('UPDATE episodes SET has_file = 1, file_path = ? WHERE id = 1').run(files[0]);
+    addDownload(m, { state: 'failed', error: 'Import failed: disk full', renamed: { [EPISODES[1]]: [2] }, title: 'Later', tag: 'mediarr-3', hash: 'f00d' });
+    listTorrent();
+    await blacklistDownload(id);
+    expect(onDisk(files)).toEqual([true, true]);
+    expect(episodes()).toContainEqual({ id: 1, has_file: 1 });
+  });
+
+  it('removes a movie’s partial file when a later silent import has its file elsewhere', async () => {
+    const m = addMedia('movie');
+    const files = partials([MOVIE]);
+    const finished = makeFile('finished.mkv');
+    setMovieFile(m, finished);
+    const id = addDownload(m, { state, renamed: { [MOVIE]: [] } });
+    addDownload(m, { state: 'imported', title: 'Later', tag: 'mediarr-3', hash: 'f00d' });
+    listTorrent();
+    await blacklistDownload(id);
+    expect(onDisk([...files, finished])).toEqual([false, true]);
+  });
+
   it('keeps a file the other is given while its torrent is being removed', async () => {
     const { m, id, files } = pack([31]);
     addDownload(m, { state: 'downloading', episodeIds: [1], tag: 'mediarr-3', title: 'Named', selected: true }); // so qBittorrent keeps the files
@@ -791,7 +830,7 @@ describe('an imported show next to other downloads', () => {
     addEpisode(m, 11, file);
     const id = addDownload(m, { state: 'imported', episodeIds: [11], renamed: { 'E11.mkv': [11] } });
     addDownload(m, { state: 'imported', renamed: {}, title: 'Newer' });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, searching: false });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
     expect(fs.existsSync(file)).toBe(true);
   });
 
@@ -801,7 +840,7 @@ describe('an imported show next to other downloads', () => {
     addEpisode(m, 11, file);
     addDownload(m, { state: 'downloading', episodeIds: [11], title: 'Older' });
     const id = addDownload(m, { state: 'imported', episodeIds: [11], imported: [file] });
-    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, searching: true });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, keptFiles: 0, searching: true });
     expect(fs.existsSync(file)).toBe(false);
   });
 });
@@ -813,7 +852,7 @@ describe('blocked releases', () => {
     await blacklistDownload(addDownload(m, { state: 'failed' }));
     expect(blocked()).toEqual([{ info_hash: 'deadbeef', title: RELEASE, reason: 'blacklisted by you' }]);
     expect(unblock(listBlocked(m)[0].id)).toBe(true);
-    expect(blockedReleases(m)).toEqual({ hashes: new Set(), titles: new Set() });
+    expect(blockedReleases(m)).toEqual({ hashes: new Map(), titles: new Map() });
   });
 
   it('unblocks older duplicates of the same release too, and nothing else', () => {
@@ -837,5 +876,235 @@ describe('blocked releases', () => {
     expect(blockedReleases(m).titles.has('second')).toBe(false);
     expect(listBlocked(m).map((r) => r.title)).toEqual(['First']);
     expect(unblock(list[0].id)).toBe(false);
+  });
+});
+
+/** A file last written days before the download was grabbed: the owner's own copy. */
+const OLD_FILE = new Date('2020-01-01T00:00:00.000Z');
+const HOUR = 3600_000;
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+/** A file in the title's own folder, as the importer leaves it. */
+function placed(...parts: string[]): string {
+  const full = path.join(dir, 'Title (2022)', ...parts);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, 'video');
+  return full;
+}
+
+describe('an imported row from before the files were recorded, which names none', () => {
+  it('keeps the owner’s own file that the library scan linked', async () => {
+    const m = addMedia('movie');
+    const file = placed('my own bluray rip.mkv');
+    expect(await linkFiles(dbm.getMedia(m)!)).toBe(1);
+    const id = addDownload(m, { state: 'imported' });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
+    expect(fs.existsSync(file)).toBe(true);
+    expect(movie(m)).toEqual({ has_file: 1, file_path: file });
+  });
+
+  it.each(['Title (2022).mkv', 'Title (2022) [1080p].mkv', 'title (2022) [2160p].MP4'])('deletes a movie with the importer’s name (%s)', async (name) => {
+    const m = addMedia('movie');
+    const file = placed(name);
+    setMovieFile(m, file);
+    await expect(blacklistDownload(addDownload(m, { state: 'imported' }))).resolves.toEqual({ deletedFiles: 1, keptFiles: 0, searching: true });
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it.each([
+    ['another name', ['Title (2022) [Remux].mkv']],
+    ['the importer’s name in a folder of the owner’s', ['Backup', 'Title (2022).mkv']],
+  ])('keeps a movie with %s', async (_, parts) => {
+    const m = addMedia('movie');
+    const file = placed(...parts);
+    setMovieFile(m, file);
+    await expect(blacklistDownload(addDownload(m, { state: 'imported' }))).resolves.toMatchObject({ deletedFiles: 0, keptFiles: 1 });
+    expect(fs.existsSync(file)).toBe(true);
+  });
+
+  it.each([
+    ['Title (2022) - S01E11 - Pilot.mkv', true],
+    ['Title (2022) - S01E11.mkv', true],
+    ['Title (2022) - S01E11 - Someone’s rip.mkv', false],
+    ['Title (2022) - S01E12.mkv', false],
+  ])('for one episode, %s: deleted %s', async (name, deleted) => {
+    const m = addMedia();
+    const file = placed('Season 01', name);
+    addEpisode(m, 11, file);
+    dbm.db.prepare("UPDATE episodes SET title = 'Pilot' WHERE id = 11").run();
+    await blacklistDownload(addDownload(m, { state: 'imported', episodeIds: [11] }));
+    expect(fs.existsSync(file)).toBe(!deleted);
+  });
+
+  it('keeps it when the drive doesn’t say when the file was created', async () => {
+    const m = addMedia('movie');
+    const file = placed('Title (2022).mkv');
+    setMovieFile(m, file);
+    const real = fs.statSync;
+    const spy = vi.spyOn(fs, 'statSync').mockImplementation(((p: string) => Object.assign(real(p), { birthtimeMs: 0 })) as typeof fs.statSync);
+    syncBuiltinESMExports();
+    await expect(blacklistDownload(addDownload(m, { state: 'imported' }))).resolves.toMatchObject({ deletedFiles: 0, keptFiles: 1 });
+    spy.mockRestore();
+    syncBuiltinESMExports();
+    expect(fs.existsSync(file)).toBe(true);
+  });
+});
+
+describe.each([
+  ['recorded', (file: string) => ({ imported: [file] })],
+  ['named', (file: string) => ({ renamed: { [path.relative(dir, file)]: [] as number[] } })],
+  ['guessed', () => ({})],
+])('an imported file that was %s', (_, how) => {
+  const NAME = 'Title (2022) [1080p].mkv';
+
+  it('is kept when it was created after the import: the owner replaced it', async () => {
+    const m = addMedia('movie');
+    const file = placed(NAME);
+    setMovieFile(m, file);
+    const id = addDownload(m, { state: 'imported', ...how(file), createdAt: ago(2 * HOUR), updatedAt: ago(HOUR) });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
+    expect(fs.existsSync(file)).toBe(true);
+    expect(movie(m)).toEqual({ has_file: 1, file_path: file });
+    expect(blocked()).toHaveLength(1);
+  });
+
+  it.each([
+    ['copied over it', (own: string, file: string) => fs.copyFileSync(own, file)],
+    ['moved over it', (own: string, file: string) => fs.renameSync(own, file)],
+  ])('is kept when the owner’s older file was %s', async (_how, replace) => {
+    const m = addMedia('movie');
+    const file = placed(NAME);
+    const own = makeFile('own.mkv');
+    fs.utimesSync(own, OLD_FILE, OLD_FILE);
+    replace(own, file); // Windows keeps the creation time of the file that was there, or brings the owner's
+    fs.utimesSync(file, OLD_FILE, OLD_FILE); // other systems date a copy today
+    setMovieFile(m, file);
+    const id = addDownload(m, { state: 'imported', ...how(file) });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
+    expect(fs.existsSync(file)).toBe(true);
+  });
+});
+
+describe('a real import, blacklisted', () => {
+  it.each(['same drive', 'copied across drives'])('deletes what it placed (%s)', async (how) => {
+    const m = addMedia('movie');
+    const source = makeFile('Title.2022.1080p.mkv');
+    const id = addDownload(m, { state: 'downloading' });
+    const rename = fsp.rename;
+    const spy = vi.spyOn(fsp, 'rename').mockImplementation(async (from, to) => {
+      if (how !== 'same drive') throw Object.assign(new Error('cross-device'), { code: 'EXDEV' });
+      return rename(from, to);
+    });
+    await runImport({ ...(download(id) as import('../db.js').DownloadRow), content_path: source, torrent_files: JSON.stringify([path.basename(source)]) });
+    spy.mockRestore();
+    const file = (movie(m) as { file_path: string }).file_path;
+    expect(fs.existsSync(file)).toBe(true);
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 1, keptFiles: 0, searching: true });
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('keeps the time it finished when the file names arrive late', async () => {
+    const m = addMedia('movie');
+    const id = addDownload(m, { state: 'downloading', updatedAt: ago(HOUR) });
+    const { prepareFiles } = await import('./fileSelection.js');
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (String(url).includes('/auth/login')) return new Response('Ok.', { headers: { 'set-cookie': 'SID=abc; path=/' } });
+      if (String(url).includes('/torrents/files')) return Response.json([{ index: 0, name: 'a.mkv', size: 1, priority: 1 }]);
+      // Imported while qBittorrent was being asked to rename.
+      dbm.db.prepare("UPDATE downloads SET state = 'imported' WHERE id = ?").run(id);
+      return new Response('');
+    });
+    const before = (download(id) as { updated_at: string }).updated_at;
+    await prepareFiles(id);
+    expect((download(id) as { updated_at: string }).updated_at).toBe(before);
+  });
+});
+
+describe('what an imported row searches for', () => {
+  it('searches for the covered episodes that have no file, never for ones that do', async () => {
+    const m = addMedia();
+    addEpisode(m, 11, null); // the library scan already noticed its file is gone
+    addEpisode(m, 12, makeFile('mine.mkv'));
+    addEpisode(m, 13, path.join(dir, 'gone.mkv')); // not noticed yet
+    addEpisode(m, 14, null); // not this download's
+    const id = addDownload(m, { state: 'imported', episodeIds: [11, 12, 13] });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: true });
+    await vi.waitFor(() => expect(autoSearch).toHaveBeenCalledWith(m, { force: true, episodeIds: [11, 13] }));
+    expect(episodes()).toContainEqual({ id: 13, has_file: 0 });
+    expect(episodes()).toContainEqual({ id: 12, has_file: 1 });
+  });
+
+  it('searches for a movie that has no file any more', async () => {
+    const m = addMedia('movie');
+    const id = addDownload(m, { state: 'imported', imported: [path.join(dir, 'gone.mkv')] });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 0, searching: true });
+    await vi.waitFor(() => expect(autoSearch).toHaveBeenCalledWith(m, { force: true }));
+  });
+
+  it('never takes a file on an unplugged drive for a missing one', async () => {
+    const m = addMedia();
+    dbm.db.prepare('UPDATE media SET root_folder = ? WHERE id = ?').run(path.join(dir, 'unplugged'), m);
+    addEpisode(m, 11, path.join(dir, 'unplugged', 'Title (2022)', 'mine.mkv'));
+    const id = addDownload(m, { state: 'imported', episodeIds: [11] });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 1, searching: false });
+    expect(episodes()).toEqual([{ id: 11, has_file: 1 }]);
+    expect(autoSearch).not.toHaveBeenCalled();
+  });
+
+  it('never searches the whole show when it can’t tell which episodes it was for', async () => {
+    const id = addDownload(addMedia(), { state: 'imported' });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 0, keptFiles: 0, searching: false });
+    expect(autoSearch).not.toHaveBeenCalled();
+  });
+
+  it('counts files, not episodes, and says how many it deleted', async () => {
+    const m = addMedia();
+    const files = [placed('a.mkv'), placed('b.mkv'), placed('c.mkv')];
+    const kept = placed('d.mkv');
+    files.forEach((f, i) => addEpisode(m, 11 + i, f));
+    addEpisode(m, 14, kept);
+    addEpisode(m, 15, kept);
+    const id = addDownload(m, { state: 'imported', episodeIds: [11, 12, 13, 14, 15], imported: files });
+    await expect(blacklistDownload(id)).resolves.toEqual({ deletedFiles: 3, keptFiles: 1, searching: true });
+    expect(history()).toEqual([{ event: 'removed', message: `Blacklisted "${RELEASE}" and deleted its 3 files. Looking for another release.` }]);
+  });
+});
+
+describe('what the dialog said', () => {
+  const changed = { status: 409, statusCode: 409, message: 'This download has finished importing since. Blacklisting it now would also delete its file: press Blacklist again if you want that.' };
+
+  it('refuses when it said "not imported" and the download has been imported since', async () => {
+    const m = addMedia('movie');
+    const file = makeFile('movie.mkv');
+    setMovieFile(m, file);
+    const id = addDownload(m, { state: 'imported', imported: [file] });
+    await expect(blacklistDownload(id, false)).rejects.toMatchObject(changed);
+    expect(fs.existsSync(file)).toBe(true);
+    expect(download(id)).toBeDefined();
+    expect(blocked()).toEqual([]);
+    expect(autoSearch).not.toHaveBeenCalled();
+    await expect(blacklistDownload(id, true)).resolves.toMatchObject({ deletedFiles: 1 });
+  });
+
+  it('goes ahead when the download still isn’t imported', async () => {
+    await expect(blacklistDownload(addDownload(addMedia(), { state: 'failed', hash: null }), false)).resolves.toMatchObject({ searching: true });
+  });
+});
+
+describe('bundle suggestions of the blacklisted release', () => {
+  it('go away for that title only', async () => {
+    const m = addMedia();
+    const other = Number(dbm.db.prepare("INSERT INTO media (type, tmdb_id, title, root_folder, folder_name, added_at) VALUES ('show', 2, 'Other', ?, 'Other', ?)").run(dir, now()).lastInsertRowid);
+    const add = dbm.db.prepare("INSERT INTO suggestions (media_id, season, title, label, release, status, created_at) VALUES (?, 1, ?, 'S1', '{}', ?, ?)");
+    add.run(m, ` ${RELEASE.toUpperCase()}`, 'pending', now());
+    add.run(m, RELEASE, 'dismissed', now());
+    add.run(m, 'Another', 'pending', now());
+    add.run(other, RELEASE, 'pending', now());
+    await blacklistDownload(addDownload(m, { state: 'failed', hash: null }));
+    expect(dbm.db.prepare('SELECT media_id, title, status FROM suggestions ORDER BY id').all()).toEqual([
+      { media_id: m, title: RELEASE, status: 'dismissed' },
+      { media_id: m, title: 'Another', status: 'pending' },
+      { media_id: other, title: RELEASE, status: 'pending' },
+    ]);
   });
 });

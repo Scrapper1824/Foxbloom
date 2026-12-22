@@ -3,7 +3,7 @@ import type { ProwlarrRelease } from '../clients/prowlarr.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { matchAnime, type AnimeSeason } from './animeMatch.js';
 import { parseRelease } from './releaseParser.js';
-import { rankReleases, scoreRelease, type ScoreContext } from './scoring.js';
+import { BLACKLISTED, rankReleases, scoreRelease, type ScoreContext } from './scoring.js';
 
 const rel = (title: string, extra: Partial<ProwlarrRelease> = {}): ProwlarrRelease => ({
   guid: title,
@@ -156,6 +156,7 @@ describe('reasonKey', async () => {
     expect(reasonKey('Wrong season (S4)')).toBe('Wrong season');
     expect(reasonKey('Title mismatch ("Other Show")')).toBe('Title mismatch');
     expect(reasonKey('Not dubbed')).toBe('Not dubbed');
+    expect(reasonKey('Blacklisted')).toBe('Blacklisted');
   });
 });
 
@@ -198,11 +199,16 @@ describe('picking a release that will actually download', () => {
     expect(rankReleases([uhd], off)[0].rejections).toEqual([]);
   });
 
-  it('rejects a release that failed before', () => {
-    const r = scoreRelease(rel(`${T}.1080p.WEB-DL.x264-GRP`, { infoHash: 'ABC123' }), show({ blocked: { hashes: new Set(['abc123']), titles: new Set() } }));
-    expect(r.rejections).toContain('Failed before (stopped downloading)');
-    const byTitle = scoreRelease(rel(`${T}.1080p.WEB-DL.x264-GRP`), show({ blocked: { hashes: new Set(), titles: new Set([`${T}.1080p.WEB-DL.x264-GRP`.toLowerCase()]) } }));
-    expect(byTitle.rejections).toContain('Failed before (stopped downloading)');
+  it('rejects a release that failed before, and says when an admin blacklisted it', () => {
+    const release = rel(`${T}.1080p.WEB-DL.x264-GRP`, { infoHash: 'ABC123' });
+    const rejections = (byHash: string | null, byTitle: string | null) =>
+      scoreRelease(release, show({ blocked: { hashes: new Map(byHash ? [['abc123', byHash]] : []), titles: new Map(byTitle ? [[release.title.toLowerCase(), byTitle]] : []) } })).rejections;
+    expect(rejections('stopped downloading', null)).toEqual(['Failed before (stopped downloading)']);
+    expect(rejections(null, 'stopped downloading')).toEqual(['Failed before (stopped downloading)']);
+    expect(rejections(BLACKLISTED, null)).toEqual(['Blacklisted']);
+    expect(rejections(null, BLACKLISTED)).toEqual(['Blacklisted']);
+    expect(rejections('stopped downloading', BLACKLISTED)).toEqual(['Blacklisted']);
+    expect(rejections(null, null)).toEqual([]);
   });
 });
 

@@ -181,7 +181,9 @@ export function planRenames(
   return plan;
 }
 
-const markPrepared = (id: number) => db.prepare('UPDATE downloads SET files_selected = 1, updated_at = ? WHERE id = ?').run(now(), id);
+// Not once it has moved on: `updated_at` then says when the import finished, which blacklisting goes by.
+const markPrepared = (id: number) =>
+  db.prepare("UPDATE downloads SET files_selected = 1, updated_at = ? WHERE id = ? AND state IN ('queued','downloading')").run(now(), id);
 
 /**
  * Once qBittorrent knows a torrent's files: switches off the unwanted ones of a bundle and gives the

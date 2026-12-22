@@ -25,6 +25,7 @@ import {
   dismissSuggestion,
   episodesForRelease,
   grabRelease,
+  requireNotBlacklisted,
   searchEvents,
   searchReleases,
   searchStatus,
@@ -84,6 +85,11 @@ function mediaSummary(m: MediaRow) {
       db.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE media_id = ? AND status = 'pending'").get(m.id) as { n: number }
     ).n,
   };
+}
+
+/** A download as the clients get it: how many files its import placed (null: not recorded), not where they are. */
+function withFileCount<T extends Pick<DownloadRow, 'imported_files'>>({ imported_files, ...d }: T) {
+  return { ...d, file_count: imported_files ? (JSON.parse(imported_files) as string[]).length : null };
 }
 
 function notFound(): never {
@@ -335,7 +341,7 @@ export async function apiRoutes(app: FastifyInstance) {
       downloading: active.has(e.id),
     }));
     const downloads = await withLiveProgress(
-      db.prepare('SELECT * FROM downloads WHERE media_id = ? ORDER BY id DESC LIMIT 20').all(m.id) as unknown as DownloadRow[],
+      (db.prepare('SELECT * FROM downloads WHERE media_id = ? ORDER BY id DESC LIMIT 20').all(m.id) as unknown as DownloadRow[]).map(withFileCount),
     );
     const suggestions = (
       db.prepare("SELECT * FROM suggestions WHERE media_id = ? AND status = 'pending' ORDER BY season, id").all(m.id) as {
@@ -459,6 +465,7 @@ export async function apiRoutes(app: FastifyInstance) {
       size?: number;
       magnetUrl?: string;
       downloadUrl?: string;
+      infoHash?: string;
       episodeId?: number;
       /** Grabbing a bundle for this season: only download the wanted episodes from it. */
       onlySeason?: number;
@@ -466,6 +473,7 @@ export async function apiRoutes(app: FastifyInstance) {
   }>('/api/media/:id/grab', async (req) => {
     const m = getMedia(Number(req.params.id)) ?? notFound();
     const { onlySeason, episodeId, ...release } = req.body;
+    if (req.user!.role !== 'admin') requireNotBlacklisted(m.id, release);
     let eps = episodesForRelease(m, release.title, getEpisodes(m.id));
     if (onlySeason !== undefined) eps = eps.filter((e) => !e.has_file && (e.season === onlySeason || e.monitored));
     let ids = eps.map((e) => e.id);
@@ -482,7 +490,7 @@ export async function apiRoutes(app: FastifyInstance) {
 
   // ---- Bundle suggestions ----
   app.post<{ Params: { id: string }; Body: { mode?: 'wanted' | 'all' } }>('/api/suggestions/:id/accept', async (req) => ({
-    downloadId: await acceptSuggestion(Number(req.params.id), req.body?.mode === 'all' ? 'all' : 'wanted'),
+    downloadId: await acceptSuggestion(Number(req.params.id), req.body?.mode === 'all' ? 'all' : 'wanted', req.user!.role === 'admin'),
   }));
 
   app.post<{ Params: { id: string } }>('/api/suggestions/:id/dismiss', async (req) => {
@@ -492,13 +500,13 @@ export async function apiRoutes(app: FastifyInstance) {
 
   // ---- Queue & history ----
   app.get('/api/queue', async (req) =>
-    withLiveProgress(db
+    withLiveProgress((db
       .prepare(
         `SELECT d.*, m.title AS media_title, m.type AS media_type FROM downloads d JOIN media m ON m.id = d.media_id
          WHERE (d.state IN ('queued','downloading','importing') OR (d.state = 'failed' AND d.updated_at > ?)) AND (? = 1 OR m.adult = 0)
          ORDER BY d.id DESC`,
       )
-      .all(new Date(Date.now() - 7 * 86400_000).toISOString(), req.user!.allow_adult ? 1 : 0) as unknown as DownloadRow[]),
+      .all(new Date(Date.now() - 7 * 86400_000).toISOString(), req.user!.allow_adult ? 1 : 0) as unknown as DownloadRow[]).map(withFileCount)),
   );
 
   app.delete<{ Params: { id: string }; Querystring: { deleteFiles?: string } }>('/api/queue/:id', async (req) => {
@@ -513,12 +521,18 @@ export async function apiRoutes(app: FastifyInstance) {
 
   app.post<{ Params: { id: string } }>('/api/queue/:id/retry-import', async (req) => {
     const dl = (db.prepare('SELECT * FROM downloads WHERE id = ?').get(Number(req.params.id)) as DownloadRow | undefined) ?? notFound();
+    // Importing one again that already is would say it finished just now, and that what's there now is its file.
+    if (dl.state !== 'failed') throw Object.assign(new Error('Only a failed import can be tried again.'), { statusCode: 409 });
     await runImport(dl);
     return db.prepare('SELECT * FROM downloads WHERE id = ?').get(dl.id);
   });
 
   // Blocks the release for its title, removes it (torrent or imported file) and searches for another.
-  app.post<{ Params: { id: string } }>('/api/queue/:id/blacklist', async (req) => ({ ok: true, ...(await blacklistDownload(Number(req.params.id))) }));
+  // `imported`: whether the person was told that an imported file goes too.
+  app.post<{ Params: { id: string }; Body: { imported?: boolean } | undefined }>('/api/queue/:id/blacklist', async (req) => ({
+    ok: true,
+    ...(await blacklistDownload(Number(req.params.id), req.body?.imported)),
+  }));
 
   app.get<{ Params: { id: string } }>('/api/media/:id/blocklist', async (req) => listBlocked((getMedia(Number(req.params.id)) ?? notFound()).id));
 

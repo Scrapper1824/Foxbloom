@@ -3,6 +3,7 @@ import { deleteTorrent, listTorrents, torrentFiles, torrentStatus } from '../cli
 import { db, logHistory, now, type DownloadRow } from '../db.js';
 import { prepareFiles } from './fileSelection.js';
 import { importDownload } from './importer.js';
+import { BLACKLISTED, type Blocked } from './scoring.js';
 import { queueMediaWork } from '../playback/jobs.js';
 
 const LOST_AFTER_MS = 10 * 60_000;
@@ -36,7 +37,7 @@ export function downloadingFiles(mediaId: number): Set<string> {
   return new Set(rows.flatMap((r) => downloadTargets(r).map((p) => p.toLowerCase())));
 }
 
-/** Never grab this release for this title again (it was grabbed once and stopped downloading). */
+/** Never grab this release for this title again (it stopped downloading, or an admin blacklisted it). */
 export function blockRelease(mediaId: number, infoHash: string | null, title: string, reason: string) {
   db.prepare('INSERT INTO release_blocklist (media_id, info_hash, title, reason, created_at) VALUES (?, ?, ?, ?, ?)').run(
     mediaId,
@@ -48,9 +49,15 @@ export function blockRelease(mediaId: number, infoHash: string | null, title: st
 }
 
 /** The blocked releases of a title, as the scoring wants them. */
-export function blockedReleases(mediaId: number): { hashes: Set<string>; titles: Set<string> } {
-  const rows = db.prepare('SELECT info_hash, title FROM release_blocklist WHERE media_id = ?').all(mediaId) as { info_hash: string | null; title: string }[];
-  return { hashes: new Set(rows.flatMap((r) => (r.info_hash ? [r.info_hash] : []))), titles: new Set(rows.map((r) => r.title.trim().toLowerCase())) };
+export function blockedReleases(mediaId: number): Blocked {
+  const rows = db.prepare('SELECT info_hash, title, reason FROM release_blocklist WHERE media_id = ?').all(mediaId) as { info_hash: string | null; title: string; reason: string | null }[];
+  const blocked: Blocked = { hashes: new Map(), titles: new Map() };
+  const add = (map: Map<string, string>, key: string, reason: string) => map.get(key) !== BLACKLISTED && map.set(key, reason);
+  for (const r of rows) {
+    if (r.info_hash) add(blocked.hashes, r.info_hash, r.reason ?? '');
+    add(blocked.titles, r.title.trim().toLowerCase(), r.reason ?? '');
+  }
+  return blocked;
 }
 
 /** Stops counting these files as a title's movie or episodes: they are gone, or were never finished. */
@@ -87,7 +94,7 @@ async function giveUp(dl: DownloadRow, hash: string): Promise<void> {
   const episodeIds = JSON.parse(dl.episode_ids || '[]') as number[];
   // Not awaited: a search can take a while, and the other downloads still need checking.
   void import('./grabber.js')
-    .then(({ autoSearch }) => autoSearch(dl.media_id, { force: true, ...(episodeIds.length ? { episodeIds } : {}) }))
+    .then(({ queueSearch }) => queueSearch(dl.media_id, episodeIds))
     .catch((err) => console.warn(`[downloads] re-search after "${dl.release_title}" failed: ${(err as Error).message}`));
 }
 

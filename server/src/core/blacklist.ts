@@ -1,15 +1,19 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { HttpError } from '../clients/http.js';
 import { deleteTorrent, listTorrents, type QbitTorrent } from '../clients/qbittorrent.js';
-import { db, getMedia, logHistory, type DownloadRow, type MediaRow } from '../db.js';
+import { db, getEpisodes, getMedia, logHistory, type DownloadRow, type EpisodeRow, type MediaRow } from '../db.js';
 import { blockRelease, downloadTargets, forgetFiles, renamedFiles } from './downloads.js';
 import { isInside } from './importer.js';
+import { episodeFileName, movieFileName, seasonFolder } from './naming.js';
 import { titleDirs } from './rootFolders.js';
+import { BLACKLISTED } from './scoring.js';
 
 const key = (file: string) => path.resolve(file).toLowerCase();
 const BEING_IMPORTED = 'This download is being imported right now. Try again in a moment.';
+const IMPORTED_SINCE =
+  'This download has finished importing since. Blacklisting it now would also delete its file: press Blacklist again if you want that.';
 const episodeIdsOf = (dl: Pick<DownloadRow, 'episode_ids'>) => JSON.parse(dl.episode_ids || '[]') as number[];
 
 /** One of our own refusals: `statusCode` is what the app's error handler answers with (`status` is for upstream errors). */
@@ -63,6 +67,7 @@ function otherDownloads(dl: DownloadRow, since: string): OtherDownload[] {
 }
 
 const isRunning = (d: Pick<DownloadRow, 'state'>) => d.state === 'queued' || d.state === 'downloading';
+const inFlight = (d: Pick<DownloadRow, 'state'>) => isRunning(d) || d.state === 'importing';
 const filesOf = (downloads: OtherDownload[]) => new Set(downloads.flatMap((d) => [...(importedFiles(d) ?? [])]));
 const episodesOf = (downloads: OtherDownload[]) => new Set(downloads.flatMap((d) => [...coveredEpisodes(d)]));
 
@@ -78,17 +83,30 @@ function accountsForFiles(d: OtherDownload, movie: boolean): boolean {
   return (d.state === 'imported' && !!d.imported_files) || (movie && Object.keys(renamedFiles(d)).length > 0);
 }
 
+/** The files the library has as a title's movie or episodes (compared form). */
+function libraryFiles(mediaId: number): string[] {
+  const rows = db
+    .prepare('SELECT file_path FROM media WHERE id = ? AND file_path IS NOT NULL UNION SELECT file_path FROM episodes WHERE media_id = ? AND file_path IS NOT NULL')
+    .all(mediaId, mediaId) as { file_path: string }[];
+  return rows.map((r) => key(r.file_path));
+}
+
 /**
- * The paths of a running or failed download that can only hold its own half-written files: every one of the others
- * says where its files are, and none has this path or its episodes. If any doesn't say, it's none of them: a leftover
- * partial file can be cleaned up, a finished one that was deleted can't be brought back.
+ * The paths of a running or failed download that can only hold its own half-written files. What proves it: the name
+ * is one its torrent was given, and none of the others can have a finished file there:
+ * - One that says where its files are doesn't have this path or its episodes.
+ * - One that finished without saying (imported, or its import failed) put its files in the library as it placed them,
+ *   and any it never got to are still under the names it was given. So it's neither of those.
+ * - One in flight that doesn't say could be about to have a finished file at any of them, so then it's none of them:
+ *   a leftover partial file can be cleaned up, a finished one that was deleted can't be brought back.
  */
 function onlyIts(dl: DownloadRow, others: OtherDownload[]): string[] {
   if (!others.length) return downloadTargets(dl);
   const movie = getMedia(dl.media_id)!.type === 'movie';
-  if (!others.every((d) => accountsForFiles(d, movie))) return [];
+  if (others.some((d) => inFlight(d) && !accountsForFiles(d, movie))) return [];
   const theirs = new Set([...filesOf(others), ...others.flatMap((d) => downloadTargets(d).map(key))]);
-  const covered = episodesOf(others);
+  if (others.some((d) => !inFlight(d) && !d.imported_files)) for (const file of libraryFiles(dl.media_id)) theirs.add(file);
+  const covered = episodesOf(others.filter((d) => accountsForFiles(d, movie)));
   return Object.entries(renamedFiles(dl))
     .filter(([, ids]) => movie || (ids.length > 0 && !ids.some((id) => covered.has(id))))
     .map(([rel]) => path.resolve(dl.save_path, rel))
@@ -148,10 +166,60 @@ async function deleteOwnFiles(dl: DownloadRow, expected: string[], fetching: Set
   }
 }
 
+/** Clocks aren't exact, and a file can be written just before its row is. */
+const MINUTE = 60_000;
+/** How much older than its download a file may look: drives and network folders can keep a clock of their own. */
+const DAY = 86400_000;
+
+/** The file's details; null when it isn't there, undefined when that can't be told. */
+function look(file: string) {
+  try {
+    return statSync(file);
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? null : undefined;
+  }
+}
+
+/**
+ * Whether what's at a path an imported download put a file at can still be that file. The path alone doesn't say:
+ * the owner may have put their own there since. An import's file (moved, or copied to another drive) was
+ * - created before the import finished, unlike one that was put there, restored or moved to another drive later;
+ * - written while the download ran. A file copied over it on Windows keeps the creation time of the one it replaced,
+ *   and one moved over it brings its own, but both keep the time the owner's file was last written.
+ * `mustKnow`: a file whose creation time the drive doesn't tell doesn't pass. One that's gone does: nothing to lose.
+ */
+function canBeFrom(dl: DownloadRow, file: string, mustKnow: boolean): boolean {
+  const st = look(file);
+  if (!st) return st === null;
+  const finished = Date.parse(dl.updated_at) + MINUTE;
+  const created = st.birthtimeMs > 0 ? st.birthtimeMs : null;
+  if (created === null ? mustKnow : created > finished) return false;
+  return st.mtimeMs >= Date.parse(dl.created_at) - DAY && st.mtimeMs <= finished;
+}
+
+/** Whether a file has the name and folder the importer would have given the movie, or the episodes in it. */
+function hasImportName(dl: DownloadRow, m: MediaRow, file: string, users: EpisodeRow[]): boolean {
+  const dirs = [...titleDirs(m), dl.save_path];
+  let names: string[];
+  if (m.type === 'movie') {
+    names = dirs.flatMap((d) => [null, '480p', '720p', '1080p', '2160p'].map((res) => path.join(d, movieFileName(m.folder_name, res, ''))));
+  } else {
+    const { season, title } = users[0];
+    const nums = users.map((e) => e.episode).sort((a, b) => a - b);
+    // An episode that had no title yet when it was imported was named without one.
+    names = dirs.flatMap((d) => [title, null].map((t) => path.join(d, seasonFolder(season), episodeFileName(m.folder_name, season, nums, t, ''))));
+  }
+  return names.some((name) => key(name) === key(file.slice(0, -path.extname(file).length)));
+}
+
 /**
  * The title's current video files that this imported download put there, each with the episodes using it
- * (none for a movie). Anything a later download covers is left out, even under the same path: clean names are
- * reused, so it may well be the newer release's file.
+ * (none for a movie). What proves it, all of:
+ * - The path: the import recorded it, or on older rows qBittorrent was given that name for it. An older row with neither
+ *   only counts when it was for one title or episode, and the file has the name the importer gives that.
+ * - No later download covers it, even under the same path: clean names are reused, so it may well be the newer
+ *   release's file.
+ * - The file's times fit the import (`canBeFrom`), so the owner hasn't replaced it.
  */
 function filesFrom(dl: DownloadRow, m: MediaRow): { file: string; episodeIds: number[] }[] {
   // An older one that's still running hasn't replaced anything yet.
@@ -160,35 +228,38 @@ function filesFrom(dl: DownloadRow, m: MediaRow): { file: string; episodeIds: nu
   const recorded = importedFiles(dl);
   const targets = new Set(downloadTargets(dl).map(key));
   const mine = coveredEpisodes(dl);
-  // Without a record, a download of one title or episode may have been renamed at import, so any current file of it
-  // counts when nothing was named up front. A pack only owns the files it names: never guess which others were its.
-  const guessable = m.type === 'movie' || mine.size === 1;
-  const putThere = (file: string) => (recorded ? recorded.has(key(file)) : targets.has(key(file)) || (guessable && !targets.size));
+  const putThere = (file: string, users: EpisodeRow[]) => {
+    if (recorded ? recorded.has(key(file)) : targets.has(key(file))) return canBeFrom(dl, file, false);
+    // A pack only owns the files it names: never guess which others were its.
+    const guessable = !recorded && !targets.size && (m.type === 'movie' || (mine.size === 1 && users.some((e) => mine.has(e.id))));
+    return guessable && hasImportName(dl, m, file, users) && canBeFrom(dl, file, true);
+  };
 
   if (m.type === 'movie') {
     const file = m.file_path;
-    return file && !later.length && putThere(file) ? [{ file, episodeIds: [] }] : [];
+    return file && !later.length && putThere(file, []) ? [{ file, episodeIds: [] }] : [];
   }
 
   // One that placed files and says nothing about which could have replaced any of them.
   if (later.some((d) => !isRunning(d) && !d.imported_files && !coveredEpisodes(d).size)) return [];
   const replaced = episodesOf(later);
-  const episodes = db.prepare('SELECT id, file_path FROM episodes WHERE media_id = ? AND file_path IS NOT NULL').all(dl.media_id) as { id: number; file_path: string }[];
   // By file: one can hold several episodes, and it stays if any of them was replaced.
-  const byFile = new Map<string, typeof episodes>();
-  for (const e of episodes) byFile.set(key(e.file_path), [...(byFile.get(key(e.file_path)) ?? []), e]);
+  const byFile = new Map<string, EpisodeRow[]>();
+  for (const e of getEpisodes(m.id)) if (e.file_path) byFile.set(key(e.file_path), [...(byFile.get(key(e.file_path)) ?? []), e]);
   return [...byFile]
-    .filter(([file, users]) => {
-      if (replacedFiles.has(file) || users.some((e) => replaced.has(e.id)) || !putThere(file)) return false;
-      // With nothing naming the file, it must at least hold the episode the download was for.
-      return !!recorded || targets.has(file) || users.some((e) => mine.has(e.id));
-    })
-    .map(([, users]) => ({ file: users[0].file_path, episodeIds: users.map((e) => e.id) }));
+    .filter(([file, users]) => !replacedFiles.has(file) && !users.some((e) => replaced.has(e.id)) && putThere(users[0].file_path!, users))
+    .map(([, users]) => ({ file: users[0].file_path!, episodeIds: users.map((e) => e.id) }));
 }
+
+/** The library folder a title's file is in. */
+const libraryFolder = (m: MediaRow, file: string) => titleDirs(m).map((d) => path.dirname(d)).find((r) => isInside(file, r)) ?? m.root_folder;
+
+/** Whether a file is really gone: on an unplugged drive it only looks that way. */
+const isGone = (m: MediaRow, file: string) => look(file) === null && existsSync(libraryFolder(m, file));
 
 /** An unplugged drive must not look like a deleted file (the same guard as the library scan's). */
 function requireLibraryFolder(m: MediaRow, file: string) {
-  const root = titleDirs(m).map((d) => path.dirname(d)).find((r) => isInside(file, r)) ?? m.root_folder;
+  const root = libraryFolder(m, file);
   if (!existsSync(root)) throw refusal(`Could not delete ${file}: its library folder ${root} isn't there (is the drive connected?)`, 409);
 }
 
@@ -209,23 +280,32 @@ function removeBlocks(mediaId: number, title: string, hash: string | null): stri
   return wanted ?? same.find((r) => r.info_hash)?.info_hash ?? null;
 }
 
+export interface BlacklistResult {
+  deletedFiles: number;
+  /** An imported download's title still has this many files it was for: they weren't, or may not have been, its own. */
+  keptFiles: number;
+  searching: boolean;
+}
+
 /**
  * An admin's "never this release again": blocks it for its title, removes it (the torrent, or the files it was
- * imported as) and searches for another one.
+ * imported as) and searches for another one. `saidImported` false: they weren't told that an imported file goes too.
  */
-export async function blacklistDownload(id: number): Promise<{ deletedFiles: number; searching: boolean }> {
+export async function blacklistDownload(id: number, saidImported?: boolean): Promise<BlacklistResult> {
   const dl = db.prepare('SELECT * FROM downloads WHERE id = ?').get(id) as DownloadRow | undefined;
   if (!dl) throw refusal('Download not found', 404);
   // Its torrent is already gone from qBittorrent and its files are being moved.
   if (dl.state === 'importing') throw refusal(BEING_IMPORTED, 409);
+  if (dl.state === 'imported' && saidImported === false) throw refusal(IMPORTED_SINCE, 409);
 
   const active = dl.state === 'queued' || dl.state === 'downloading';
   // The background check marks a running row failed when it sees our removal of its torrent: that's no reason to stop.
   const expected = active ? ['queued', 'downloading', 'failed'] : [dl.state];
   let hash = dl.qbit_hash;
   let deletedFiles = 0;
-  let goneFiles = 0;
+  const kept = new Set<string>();
   let searchFor = episodeIdsOf(dl);
+  let searching = true;
   if (active) {
     // Throws when qBittorrent can't be reached, before anything is changed.
     const { torrent, fetching } = await askQbit(dl);
@@ -251,44 +331,56 @@ export async function blacklistDownload(id: number): Promise<{ deletedFiles: num
       if (removed && keepFiles) await deleteOwnFiles(dl, expected, fetching);
     }
   } else if (dl.state === 'imported') {
-    searchFor = [];
     const m = getMedia(dl.media_id)!;
     const files = filesFrom(dl, m);
+    const recorded = importedFiles(dl);
+    const covered = new Set([...coveredEpisodes(dl), ...files.flatMap((f) => f.episodeIds)]);
+    for (const e of getEpisodes(m.id)) if (e.file_path && recorded?.has(key(e.file_path))) covered.add(e.id);
     for (const { file } of files) requireLibraryFolder(m, file);
-    for (const { file, episodeIds } of files) {
+    for (const { file } of files) {
       try {
         await fs.rm(file);
         deletedFiles++;
       } catch (err) {
-        // Already gone: nothing to delete, but it still needs forgetting and replacing.
+        // Already gone: nothing to delete, but it still needs forgetting.
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
           throw refusal(`Could not delete ${file} (is it being played?): ${(err as Error).message}`, 409);
         }
       }
       // One at a time, so a later failure leaves the files already deleted forgotten.
       forgetFiles(dl.media_id, [file]);
-      goneFiles++;
-      searchFor.push(...episodeIds);
     }
+    // What it was for and has no file now, however that came about, is searched for; the rest was kept.
+    const rows = m.type === 'movie' ? [getMedia(m.id)!] : getEpisodes(m.id).filter((e) => covered.has(e.id));
+    const missing = rows.filter((r) => !r.file_path || isGone(m, r.file_path));
+    for (const r of rows) if (r.file_path && !missing.includes(r)) kept.add(key(r.file_path));
+    forgetFiles(dl.media_id, missing.flatMap((r) => r.file_path ?? []));
+    searchFor = m.type === 'movie' ? [] : missing.map((e) => e.id);
+    searching = missing.length > 0;
   }
   requireState(id, expected); // a second click may have got here first
 
-  const searching = active || dl.state === 'failed' || goneFiles > 0;
   hash = removeBlocks(dl.media_id, dl.release_title, hash);
-  blockRelease(dl.media_id, hash, dl.release_title, 'blacklisted by you');
+  blockRelease(dl.media_id, hash, dl.release_title, BLACKLISTED);
+  // Bundles offered for the title: this one isn't a choice any more.
+  const name = dl.release_title.trim().toLowerCase();
+  for (const s of db.prepare("SELECT id, title FROM suggestions WHERE media_id = ? AND status = 'pending'").all(dl.media_id) as { id: number; title: string }[]) {
+    if (s.title.trim().toLowerCase() === name) db.prepare('DELETE FROM suggestions WHERE id = ?').run(s.id);
+  }
   db.prepare('DELETE FROM downloads WHERE id = ?').run(dl.id);
+  const deleted = deletedFiles > 1 ? ` and deleted its ${deletedFiles} files` : deletedFiles ? ' and deleted its file' : '';
   logHistory(
     dl.media_id,
     'removed',
-    `Blacklisted "${dl.release_title}"${deletedFiles ? ' and deleted its file' : ''}${searching ? '. Looking for another release.' : ''}`,
+    `Blacklisted "${dl.release_title}"${deleted}${searching ? '. Looking for another release.' : ''}`,
   );
   if (searching) {
     // Not awaited: a search can take a while.
     void import('./grabber.js')
-      .then(({ autoSearch }) => autoSearch(dl.media_id, { force: true, ...(searchFor.length ? { episodeIds: searchFor } : {}) }))
+      .then(({ queueSearch }) => queueSearch(dl.media_id, searchFor))
       .catch((err) => console.warn(`[blacklist] re-search after "${dl.release_title}" failed: ${(err as Error).message}`));
   }
-  return { deletedFiles, searching };
+  return { deletedFiles, keptFiles: kept.size, searching };
 }
 
 export function listBlocked(mediaId: number): { id: number; title: string; reason: string | null; created_at: string }[] {

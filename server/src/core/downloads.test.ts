@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const autoSearch = vi.fn(async () => 0);
-vi.mock('./grabber.js', () => ({ autoSearch }));
+const queueSearch = vi.fn();
+vi.mock('./grabber.js', () => ({ queueSearch }));
 
 const dbm = await import('../db.js');
 const { initDb, now } = dbm;
@@ -28,7 +28,7 @@ beforeEach(() => {
       .run(mediaId, '2026-10-01T00:00:00.000Z', now()).lastInsertRowid,
   );
   calls.length = 0;
-  autoSearch.mockClear();
+  queueSearch.mockClear();
   torrent = { hash: 'deadbeef', name: 'x', progress: 0.1, state: 'stalledDL', save_path: 'D:/TV', tags: 'mediarr-14', category: 'mediarr', size: 1, dlspeed: 0, eta: 8640000, num_seeds: 0, num_complete: 0 };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const u = new URL(url);
@@ -69,7 +69,7 @@ describe('downloads that stop downloading', () => {
     expect(row().error).toMatch(/stopped downloading/i);
     const blocked = dbm.db.prepare('SELECT info_hash, title FROM release_blocklist WHERE media_id = ?').all(mediaId);
     expect(blocked).toEqual([{ info_hash: 'deadbeef', title: 'The.Rings.of.Power.S01E01.1080p.WEB-DL-NTb' }]);
-    await vi.waitFor(() => expect(autoSearch).toHaveBeenCalledWith(mediaId, expect.objectContaining({ episodeIds: [11] })));
+    await vi.waitFor(() => expect(queueSearch).toHaveBeenCalledWith(mediaId, [11]));
   });
 
   it('forgets the half-downloaded file, so the episode is searched for again', async () => {

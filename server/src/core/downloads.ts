@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { deleteTorrent, listTorrents, torrentFiles, torrentStatus } from '../clients/qbittorrent.js';
 import { db, logHistory, now, type DownloadRow } from '../db.js';
+import { removeRunning } from './blacklist.js';
 import { prepareFiles } from './fileSelection.js';
 import { importDownload } from './importer.js';
 import { BLACKLISTED, type Blocked } from './scoring.js';
@@ -75,20 +76,19 @@ export function forgetFiles(mediaId: number, paths: string[]): void {
 
 /**
  * Drops a download that stopped getting anywhere (no seeders left, fake seeders, metadata that never arrives):
- * removes it and its partial files from qBittorrent, blocks the release, and searches for another one.
+ * removes it and its own partial files from qBittorrent, blocks the release, and searches for another one.
  */
 async function giveUp(dl: DownloadRow, hash: string): Promise<void> {
   try {
-    await deleteTorrent(hash, true);
+    // Also forgets its half-written files (older versions counted them as episodes you have), so the search below
+    // looks for those episodes again.
+    await removeRunning({ ...dl, qbit_hash: hash });
   } catch (err) {
     console.warn(`[downloads] couldn't remove stalled "${dl.release_title}": ${(err as Error).message}`);
-    return; // try again on the next check
+    return; // try again on the next check, unless it was cancelled meanwhile
   }
   const hours = Math.round(DEAD_AFTER_MS / 3600_000);
   blockRelease(dl.media_id, hash, dl.release_title, 'stopped downloading');
-  // Its half-written files may have been counted as episodes you have (older versions did): forget them, so the
-  // search below looks for those episodes again.
-  forgetFiles(dl.media_id, downloadTargets(dl));
   setState(dl.id, { state: 'failed', error: `Stopped downloading (no progress for ${hours} hours): removed, and Foxbloom is looking for another release` });
   logHistory(dl.media_id, 'failed', `"${dl.release_title}" stopped downloading for ${hours} hours, so it was removed and won't be grabbed again. Looking for another release.`);
   const episodeIds = JSON.parse(dl.episode_ids || '[]') as number[];

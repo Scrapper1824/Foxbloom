@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { HttpError } from '../clients/http.js';
 import { deleteTorrent, listTorrents, type QbitTorrent } from '../clients/qbittorrent.js';
-import { db, getEpisodes, getMedia, logHistory, type DownloadRow, type EpisodeRow, type MediaRow } from '../db.js';
+import { db, getEpisodes, getMedia, logHistory, now, type DownloadRow, type EpisodeRow, type MediaRow } from '../db.js';
 import { blockRelease, downloadTargets, forgetFiles, renamedFiles } from './downloads.js';
 import { isInside } from './importer.js';
 import { episodeFileName, movieFileName, seasonFolder } from './naming.js';
@@ -122,14 +122,22 @@ function besides(dl: DownloadRow, fetching: Set<string>): OtherDownload[] {
   return otherDownloads(dl, dl.created_at).filter((d) => !(isRunning(d) && !d.files_selected && fetching.has(d.tag)));
 }
 
+/**
+ * Whether what's at one of a running or failed download's paths was there before it: last written long before the
+ * download was grabbed, so the owner put it there. One that can't be looked at may have been, too.
+ * (Until now, not when its row last changed: it can have been writing since.)
+ */
+const isOwners = (dl: DownloadRow, file: string) => !canBeFrom({ ...dl, updated_at: now() }, file, false);
+
 /** The download's half-written files to delete when its torrent has to be removed without them. */
-const ownFiles = (dl: DownloadRow, fetching: Set<string>) => onlyIts(dl, besides(dl, fetching));
+const ownFiles = (dl: DownloadRow, fetching: Set<string>) => onlyIts(dl, besides(dl, fetching)).filter((file) => !isOwners(dl, file));
 
 /**
  * Whether qBittorrent must keep the files when it removes this download's torrent: a name is only taken once its file
- * is on disk, so another download can have been given the same one.
+ * is on disk, so another download can have been given the same one, or the owner can have put a file there.
  */
 function mustKeepFiles(dl: DownloadRow, fetching: Set<string>): boolean {
+  if (ownFiles(dl, fetching).length < downloadTargets(dl).length) return true;
   const others = besides(dl, fetching);
   if (!others.length) return false;
   if (getMedia(dl.media_id)!.type === 'movie') return true;
@@ -138,8 +146,7 @@ function mustKeepFiles(dl: DownloadRow, fetching: Set<string>): boolean {
   return (
     !mine.size || // no episodes to compare: it could be any of them
     !others.every((d) => accountsForFiles(d, false)) ||
-    [...mine].some((id) => covered.has(id)) ||
-    onlyIts(dl, others).length < downloadTargets(dl).length
+    [...mine].some((id) => covered.has(id))
   );
 }
 
@@ -159,11 +166,36 @@ async function deleteOwnFiles(dl: DownloadRow, expected: string[], fetching: Set
           await new Promise((r) => setTimeout(r, 500));
           continue;
         }
-        console.warn(`[blacklist] couldn't delete ${file}: ${(err as Error).message}`);
+        console.warn(`[downloads] couldn't delete ${file}: ${(err as Error).message}`);
       }
       break;
     }
   }
+}
+
+/** A running download's states while it's being removed: the background check marks it failed when it sees its torrent go. */
+const RUNNING = ['queued', 'downloading', 'failed'];
+
+/**
+ * Removes a running download's torrent and the files that can only be its own; any other finished file at its paths
+ * stays, and still counts as one you have. Throws when qBittorrent can't be reached (nothing is changed then), and
+ * when the download is being imported or was removed meanwhile. Returns the torrent's hash, if known.
+ */
+export async function removeRunning(dl: DownloadRow): Promise<string | null> {
+  requireState(dl.id, RUNNING);
+  const { torrent, fetching } = await askQbit(dl);
+  requireState(dl.id, RUNNING); // the import may have started while we asked
+  const keepFiles = mustKeepFiles(dl, fetching);
+  // Before anything is deleted: a file Windows is still deleting can't be looked at.
+  const owners = downloadTargets(dl).filter((file) => isOwners(dl, file));
+  // Not there (removed by hand, or not added yet): nothing to remove, and no telling who wrote what's at its paths.
+  if (torrent) await deleteTorrent(torrent.hash, !keepFiles);
+  requireState(dl.id, RUNNING);
+  // Its half-written files don't count as ones you have. What another download or the owner has put at those paths does.
+  const its = onlyIts(dl, besides(dl, fetching).filter((d) => !isRunning(d)));
+  forgetFiles(dl.media_id, its.filter((file) => !owners.includes(file)));
+  if (torrent && keepFiles) await deleteOwnFiles(dl, RUNNING, fetching);
+  return dl.qbit_hash ?? torrent?.hash ?? null;
 }
 
 /** Clocks aren't exact, and a file can be written just before its row is. */
@@ -299,25 +331,14 @@ export async function blacklistDownload(id: number, saidImported?: boolean): Pro
   if (dl.state === 'imported' && saidImported === false) throw refusal(IMPORTED_SINCE, 409);
 
   const active = dl.state === 'queued' || dl.state === 'downloading';
-  // The background check marks a running row failed when it sees our removal of its torrent: that's no reason to stop.
-  const expected = active ? ['queued', 'downloading', 'failed'] : [dl.state];
+  const expected = active ? RUNNING : [dl.state];
   let hash = dl.qbit_hash;
   let deletedFiles = 0;
   const kept = new Set<string>();
   let searchFor = episodeIdsOf(dl);
   let searching = true;
   if (active) {
-    // Throws when qBittorrent can't be reached, before anything is changed.
-    const { torrent, fetching } = await askQbit(dl);
-    hash = dl.qbit_hash ?? torrent?.hash ?? null;
-    requireState(id, expected); // the import may have started while we asked
-    const keepFiles = mustKeepFiles(dl, fetching);
-    // Not there (removed by hand, or not added yet): nothing to remove, and no telling who wrote what's at its paths.
-    if (torrent) await deleteTorrent(torrent.hash, !keepFiles);
-    requireState(id, expected);
-    // Its half-written files don't count as ones you have. What another download has put at those paths does.
-    forgetFiles(dl.media_id, onlyIts(dl, besides(dl, fetching).filter((d) => !isRunning(d))));
-    if (torrent && keepFiles) await deleteOwnFiles(dl, expected, fetching);
+    hash = await removeRunning(dl);
   } else if (dl.state === 'failed' && hash) {
     // A torrent with errors or missing files is still in qBittorrent; most others are long gone. Not worth failing
     // over if it can't be asked, but then nothing is deleted.

@@ -16,7 +16,7 @@ import {
   type SearchResult,
   withEpisodeCounts,
 } from '../clients/tmdb.js';
-import { blacklistDownload, listBlocked, unblock } from '../core/blacklist.js';
+import { blacklistDownload, listBlocked, removeRunning, unblock } from '../core/blacklist.js';
 import { runImport, withLiveProgress } from '../core/downloads.js';
 import { filesSummary, removeMedia } from '../core/removeMedia.js';
 import {
@@ -512,7 +512,13 @@ export async function apiRoutes(app: FastifyInstance) {
   app.delete<{ Params: { id: string }; Querystring: { deleteFiles?: string } }>('/api/queue/:id', async (req) => {
     const dl = (db.prepare('SELECT * FROM downloads WHERE id = ?').get(Number(req.params.id)) as DownloadRow | undefined) ?? notFound();
     if (dl.qbit_hash && dl.state !== 'imported' && dl.state !== 'failed') {
-      await deleteTorrent(dl.qbit_hash, req.query.deleteFiles === 'true').catch(() => {});
+      if (req.query.deleteFiles === 'true') {
+        // Only the files that are its own. It's taken off the list even when qBittorrent fails, but not when we refuse
+        // (`statusCode`): it's being imported by now, so its files are finished.
+        await removeRunning(dl).catch((err: Error & { statusCode?: number }) => {
+          if (err.statusCode) throw err;
+        });
+      } else await deleteTorrent(dl.qbit_hash, false).catch(() => {});
     }
     db.prepare('DELETE FROM downloads WHERE id = ?').run(dl.id);
     logHistory(dl.media_id, 'removed', `Removed "${dl.release_title}" from queue`);

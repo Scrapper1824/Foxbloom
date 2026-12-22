@@ -1967,3 +1967,12 @@ select.input option { background: #18181b; }
 /* The title art runs a little below the hero: it must never catch clicks meant for the bar under it. */
 .title-hero-art { pointer-events: none; }
 .manage-bar { position: relative; z-index: 1; }
+
+/* Release names and errors have no spaces to break at. On a phone each row of a title's release lists stacks under the name. */
+.release-text, .release-rows td { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .release-rows tr { display: flex; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); }
+  .release-rows td { border-top: none; }
+  .release-rows td.release-title { flex: 0 0 100%; }
+  .release-rows td.release-note { flex: 1; min-width: 0; }
+}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, formatDate, type Episode, type MediaDetail } from '../api';
+import { api, formatDate, timeAgo, type BlockedRelease, type Download, type Episode, type MediaDetail } from '../api';
+import BlacklistDialog from '../components/BlacklistDialog';
 import Poster from '../components/Poster';
 import ReleasesDialog, { type ReleaseScope } from '../components/ReleasesDialog';
 import Spinner from '../components/Spinner';
@@ -190,6 +191,19 @@ export default function Detail() {
     refetchInterval: (query) => (query.state.data?.search.running ? 1500 : 5000),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['media'] });
+  const blocked = useQuery({
+    queryKey: ['media', 'blocklist', id],
+    queryFn: () => api.get<BlockedRelease[]>(`/api/media/${id}/blocklist`),
+    enabled: isAdmin,
+  });
+  const unblock = useMutation({
+    mutationFn: (blockId: number) => api.del(`/api/blocklist/${blockId}`),
+    onSuccess: () => {
+      refresh();
+      qc.invalidateQueries({ queryKey: ['queue'] });
+    },
+  });
+  const [blacklisting, setBlacklisting] = useState<Download | null>(null);
   // Your own watched state per episode (key 0 = the movie).
   const watched = useQuery({
     queryKey: ['play', 'progress', id],
@@ -509,7 +523,7 @@ export default function Detail() {
           <header className="season-header">
             <h3>Recent downloads</h3>
           </header>
-          <table className="table">
+          <table className="table release-rows">
             <tbody>
               {m.downloads.map((d) => (
                 <tr key={d.id}>
@@ -517,7 +531,16 @@ export default function Detail() {
                   <td>
                     <span className={`badge state-${d.state}`}>{d.state}</span>
                   </td>
-                  <td className="muted small">{d.error}</td>
+                  <td className="muted small release-note">{d.error}</td>
+                  {isAdmin && (
+                    <td className="nowrap actions">
+                      {d.state !== 'importing' && (
+                        <button className="btn small" title="Never grab this release again" onClick={() => setBlacklisting(d)}>
+                          Blacklist
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -525,6 +548,32 @@ export default function Detail() {
         </section>
       )}
 
+      {isAdmin && !!blocked.data?.length && (
+        <section className="season">
+          <header className="season-header">
+            <h3>Blocked releases</h3>
+          </header>
+          {unblock.error && <div className="error-box">{(unblock.error as Error).message}</div>}
+          <table className="table release-rows">
+            <tbody>
+              {blocked.data.map((b) => (
+                <tr key={b.id}>
+                  <td className="release-title">{b.title}</td>
+                  <td className="muted small nowrap">{timeAgo(b.created_at)}</td>
+                  <td className="muted small release-note">{b.reason}</td>
+                  <td className="nowrap actions">
+                    <button className="btn small" disabled={unblock.isPending} onClick={() => unblock.mutate(b.id)}>
+                      Unblock
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {blacklisting && <BlacklistDialog d={blacklisting} title={m.title} onClose={() => setBlacklisting(null)} />}
       {releases && <ReleasesDialog scope={releases} onClose={() => setReleases(null)} />}
       {removing && <RemoveDialog id={m.id} title={m.title} onClose={() => setRemoving(false)} onRemoved={removed} />}
       {trailer && info.data?.trailer && (

@@ -103,6 +103,14 @@ export interface Download {
   eta?: number | null;
 }
 
+/** A release an admin blacklisted for one title: it's never grabbed again until unblocked. */
+export interface BlockedRelease {
+  id: number;
+  title: string;
+  reason: string | null;
+  created_at: string;
+}
+
 export interface MediaDetail extends Media {
   episodes: Episode[];
   downloads: Download[];

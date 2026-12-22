@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import BlacklistDialog from '../components/BlacklistDialog';
 import CancelDownloadDialog from '../components/CancelDownloadDialog';
 import { Link } from 'react-router-dom';
 import { api, formatSize, timeAgo, type Download } from '../api';
@@ -29,7 +30,7 @@ export default function Queue() {
   });
   const invalidate = () => qc.invalidateQueries({ queryKey: ['queue'] });
   const [cancelling, setCancelling] = useState<Download | null>(null);
-
+  const [blacklisting, setBlacklisting] = useState<Download | null>(null);
   const remove = useMutation({
     mutationFn: ({ id, deleteFiles }: { id: number; deleteFiles: boolean }) => api.del(`/api/queue/${id}?deleteFiles=${deleteFiles}`),
     onSuccess: invalidate,
@@ -93,6 +94,11 @@ export default function Queue() {
                       <button className="btn small" onClick={() => retry.mutate(d.id)}>
                         Retry import
                       </button>
+                    )}{' '}
+                    {isAdmin && d.state !== 'importing' && (
+                      <button className="btn small" title="Never grab this release again" onClick={() => setBlacklisting(d)}>
+                        Blacklist
+                      </button>
                     )}
                     {isAdmin && (
                     <button
@@ -111,6 +117,7 @@ export default function Queue() {
         </div>
       )}
       {cancelling && <CancelDownloadDialog d={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); invalidate(); }} />}
+      {blacklisting && <BlacklistDialog d={blacklisting} title={blacklisting.media_title ?? ''} onClose={() => setBlacklisting(null)} />}
     </div>
   );
 }

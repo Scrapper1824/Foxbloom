@@ -1,30 +1,39 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, type Download } from '../api';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, type Download, type MediaDetail } from '../api';
+import { blacklistQuestion, blacklistResult, type BlacklistAnswer } from '../blacklistText';
 import Modal from './Modal';
 import Spinner from './Spinner';
 
 /** Never grab a release again for its title: it's removed (or its file deleted) and another one is searched for. */
-export default function BlacklistDialog({ d, title, onClose }: { d: Download; title: string; onClose: () => void }) {
+export default function BlacklistDialog({ d: opened, title, onClose }: { d: Download; title: string; onClose: () => void }) {
   const qc = useQueryClient();
+  // Refused: the download may have moved on since the dialog opened (finished importing, say), so ask about it as it is now.
+  const [refused, setRefused] = useState(false);
+  const detail = useQuery({
+    queryKey: ['media', 'detail', opened.media_id],
+    queryFn: () => api.get<MediaDetail>(`/api/media/${opened.media_id}`),
+    enabled: refused,
+  });
+  const d = (refused && detail.data?.downloads.find((x) => x.id === opened.id)) || opened;
+  const imported = d.state === 'imported';
+
   const blacklist = useMutation({
-    mutationFn: () => api.post<{ ok: true; deletedFiles: number; searching: boolean }>(`/api/queue/${d.id}/blacklist`),
-    onSuccess: () => {
+    // Which wording was on show: the server refuses when an imported file would go without having said so.
+    mutationFn: (said: { imported: boolean }) => api.post<BlacklistAnswer>(`/api/queue/${d.id}/blacklist`, said),
+    onError: () => setRefused(true),
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['queue'] });
       qc.invalidateQueries({ queryKey: ['media'] });
     },
   });
-  const imported = d.state === 'imported';
-  // Nothing deleted and nothing searched for: say so instead of closing as if the release had been replaced.
-  const onlyBlocked = blacklist.data?.deletedFiles === 0 && !blacklist.data.searching;
+  const result = blacklist.data ? blacklistResult(blacklist.data, d.release_title, title) : null;
 
-  if (onlyBlocked) {
+  if (result) {
     return (
       <Modal title="Release blocked" onClose={onClose}>
         <div className="stack remove-dialog">
-          <p className="muted release-text">
-            "{d.release_title}" won't be grabbed again for {title}. No file was deleted, because Foxbloom couldn't tell that the file you have
-            now came from this download.
-          </p>
+          <p className="muted release-text">{result}</p>
           <div className="row end">
             <button className="btn" onClick={onClose}>
               OK
@@ -36,21 +45,11 @@ export default function BlacklistDialog({ d, title, onClose }: { d: Download; ti
   }
 
   return (
-    <Modal title="Blacklist this release?" onClose={onClose}>
+    // Not closed while waiting: the answer (or what went wrong) would be lost.
+    <Modal title="Blacklist this release?" onClose={() => !blacklist.isPending && onClose()}>
       <div className="stack remove-dialog">
-        <p className="muted release-text">
-          {imported ? (
-            <>
-              "{d.release_title}" won't be grabbed again for {title}. If it's still the file you have, that file is deleted and Foxbloom looks
-              for another release.
-            </>
-          ) : (
-            <>
-              "{d.release_title}" will be removed and won't be grabbed again for {title}. Foxbloom will look for another release.
-            </>
-          )}
-        </p>
-        {blacklist.error && <div className="error-box">{(blacklist.error as Error).message}</div>}
+        <p className="muted release-text">{blacklistQuestion(d, title)}</p>
+        {blacklist.error && <div className="error-box release-text">{(blacklist.error as Error).message}</div>}
         <div className="row end">
           <button className="btn ghost" onClick={onClose} disabled={blacklist.isPending}>
             Keep it
@@ -58,8 +57,7 @@ export default function BlacklistDialog({ d, title, onClose }: { d: Download; ti
           <button
             className="btn danger-solid"
             disabled={blacklist.isPending}
-            // Passed here, not to useMutation: a dialog closed while waiting must not close the next one.
-            onClick={() => blacklist.mutate(undefined, { onSuccess: (r) => (r.deletedFiles || r.searching) && onClose() })}
+            onClick={() => blacklist.mutate({ imported }, { onSuccess: (r) => !r.keptFiles && onClose() })}
           >
             {blacklist.isPending && <Spinner />}
             {imported ? 'Blacklist and delete' : 'Blacklist'}

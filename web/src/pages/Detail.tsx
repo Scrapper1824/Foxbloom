@@ -198,7 +198,8 @@ export default function Detail() {
   });
   const unblock = useMutation({
     mutationFn: (blockId: number) => api.del(`/api/blocklist/${blockId}`),
-    onSuccess: () => {
+    // Also when it failed: someone else may have unblocked it already.
+    onSettled: () => {
       refresh();
       qc.invalidateQueries({ queryKey: ['queue'] });
     },

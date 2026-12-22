@@ -88,6 +88,8 @@ export interface Download {
   media_id: number;
   media_title?: string;
   media_type?: MediaType;
+  /** JSON number[]: the episodes it was grabbed for. */
+  episode_ids: string;
   release_title: string;
   indexer: string | null;
   size: number | null;
@@ -96,6 +98,8 @@ export interface Download {
   error: string | null;
   save_path: string;
   select_files: number;
+  /** How many files its import put in the library; null when that wasn't recorded. */
+  file_count: number | null;
   created_at: string;
   updated_at: string;
   /** Live from qBittorrent while downloading: bytes per second and seconds left. */
@@ -128,6 +132,7 @@ export interface Release {
   indexer: string;
   magnetUrl?: string;
   downloadUrl?: string;
+  infoHash?: string;
   publishDate?: string;
   score: number;
   rejections: string[];

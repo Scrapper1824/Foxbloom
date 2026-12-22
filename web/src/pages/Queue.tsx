@@ -47,7 +47,7 @@ export default function Queue() {
       {queue.data && !queue.data.length && <div className="empty">Nothing downloading.</div>}
       {queue.data && queue.data.length > 0 && (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table downloads-table">
             <thead>
               <tr>
                 <th>Title</th>
@@ -99,7 +99,7 @@ export default function Queue() {
                       <button className="btn small" title="Never grab this release again" onClick={() => setBlacklisting(d)}>
                         Blacklist
                       </button>
-                    )}
+                    )}{' '}
                     {isAdmin && (
                     <button
                       className="icon-btn"

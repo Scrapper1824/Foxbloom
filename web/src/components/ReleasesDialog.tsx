@@ -33,6 +33,7 @@ export default function ReleasesDialog({ scope, onClose }: { scope: ReleaseScope
         size: r.size,
         magnetUrl: r.magnetUrl,
         downloadUrl: r.downloadUrl,
+        infoHash: r.infoHash,
         episodeId: scope.episodeId,
       }),
     onSuccess: (_d, r) => {

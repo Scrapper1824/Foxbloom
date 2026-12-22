@@ -12,6 +12,7 @@ const EXPLAIN: Record<string, string> = {
   'Too big': 'Bigger than your size limit (Settings → Quality).',
   'Not enough seeders': 'Too few seeders (Settings → Quality → minimum seeders).',
   'Failed before': 'Grabbed before and stopped downloading, so it’s skipped.',
+  Blacklisted: 'Blacklisted by an admin, so it’s skipped.',
   'Wrong season': 'A different season.',
   'Wrong episode': 'A different episode.',
   'Title mismatch': 'A different show or movie with a similar name.',

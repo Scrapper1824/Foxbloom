@@ -13,13 +13,16 @@ const ACTIVE_DL_STATES = new Set(['downloading', 'forcedDL', 'stalledDL', 'metaD
 
 /** Where a download's files go once qBittorrent has given them their clean names (absolute paths). */
 export function downloadTargets(dl: Pick<DownloadRow, 'save_path' | 'renamed'>): string[] {
-  let renamed: Record<string, unknown> = {};
+  return Object.keys(renamedFiles(dl)).map((rel) => path.resolve(dl.save_path, rel));
+}
+
+/** The clean names given to a download's videos (relative to its save path), with the episode ids each holds. */
+export function renamedFiles(dl: Pick<DownloadRow, 'renamed'>): Record<string, number[]> {
   try {
-    renamed = JSON.parse(dl.renamed ?? '{}') as Record<string, unknown>;
+    return (JSON.parse(dl.renamed ?? '{}') ?? {}) as Record<string, number[]>;
   } catch {
-    /* nothing recorded */
+    return {}; // nothing recorded
   }
-  return Object.keys(renamed).map((rel) => path.resolve(dl.save_path, rel));
 }
 
 /**
@@ -102,8 +105,9 @@ export async function runImport(dl: DownloadRow): Promise<void> {
   setState(dl.id, { state: 'importing', error: null });
   try {
     const files = dl.torrent_files ? (JSON.parse(dl.torrent_files) as string[]) : undefined;
-    await importDownload(dl, dl.content_path, files);
-    setState(dl.id, { state: 'imported', progress: 1 });
+    const { imported } = await importDownload(dl, dl.content_path, files);
+    // What this download put in the library, so blacklisting it later deletes exactly that.
+    setState(dl.id, { state: 'imported', progress: 1, imported_files: JSON.stringify(imported.map((f) => path.resolve(f))) });
     // New files: find their intros/credits and make seek-bar thumbnails in the background.
     queueMediaWork(dl.media_id);
   } catch (err) {

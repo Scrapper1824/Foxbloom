@@ -77,6 +77,8 @@ export interface DownloadRow {
   renamed: string | null;
   /** JSON: paths (relative to save_path) of the files qBittorrent downloaded, saved when it finished. */
   torrent_files: string | null;
+  /** JSON: absolute paths of the files the import put in the library (null on downloads imported before this was recorded). */
+  imported_files: string | null;
   /** When the download last got further (null until Foxbloom first sees it): one that stops for too long is replaced. */
   progress_at: string | null;
   state: DownloadState;
@@ -170,6 +172,7 @@ CREATE TABLE IF NOT EXISTS downloads (
   skipped_files TEXT,
   renamed TEXT,
   torrent_files TEXT,
+  imported_files TEXT,
   state TEXT NOT NULL,
   progress REAL NOT NULL DEFAULT 0,
   error TEXT,
@@ -389,6 +392,7 @@ function migrate() {
     db.exec('ALTER TABLE downloads ADD COLUMN torrent_files TEXT');
   }
   if (!dlCols.includes('progress_at')) db.exec('ALTER TABLE downloads ADD COLUMN progress_at TEXT');
+  if (!dlCols.includes('imported_files')) db.exec('ALTER TABLE downloads ADD COLUMN imported_files TEXT');
   // Accounts created before roles existed were the owner's: they become admins.
   const userCols = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
   if (!userCols.includes('role')) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'");

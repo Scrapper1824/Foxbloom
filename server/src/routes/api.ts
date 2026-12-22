@@ -16,6 +16,7 @@ import {
   type SearchResult,
   withEpisodeCounts,
 } from '../clients/tmdb.js';
+import { blacklistDownload, listBlocked, unblock } from '../core/blacklist.js';
 import { runImport, withLiveProgress } from '../core/downloads.js';
 import { filesSummary, removeMedia } from '../core/removeMedia.js';
 import {
@@ -514,6 +515,16 @@ export async function apiRoutes(app: FastifyInstance) {
     const dl = (db.prepare('SELECT * FROM downloads WHERE id = ?').get(Number(req.params.id)) as DownloadRow | undefined) ?? notFound();
     await runImport(dl);
     return db.prepare('SELECT * FROM downloads WHERE id = ?').get(dl.id);
+  });
+
+  // Blocks the release for its title, removes it (torrent or imported file) and searches for another.
+  app.post<{ Params: { id: string } }>('/api/queue/:id/blacklist', async (req) => ({ ok: true, ...(await blacklistDownload(Number(req.params.id))) }));
+
+  app.get<{ Params: { id: string } }>('/api/media/:id/blocklist', async (req) => listBlocked((getMedia(Number(req.params.id)) ?? notFound()).id));
+
+  app.delete<{ Params: { id: string } }>('/api/blocklist/:id', async (req) => {
+    if (!unblock(Number(req.params.id))) notFound();
+    return { ok: true };
   });
 
   app.get('/api/history', async (req) =>

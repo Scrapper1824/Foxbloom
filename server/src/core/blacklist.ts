@@ -12,6 +12,9 @@ const key = (file: string) => path.resolve(file).toLowerCase();
 const BEING_IMPORTED = 'This download is being imported right now. Try again in a moment.';
 const episodeIdsOf = (dl: Pick<DownloadRow, 'episode_ids'>) => JSON.parse(dl.episode_ids || '[]') as number[];
 
+/** One of our own refusals: `statusCode` is what the app's error handler answers with (`status` is for upstream errors). */
+const refusal = (message: string, status: 404 | 409) => Object.assign(new HttpError(message, status), { statusCode: status });
+
 const tagsOf = (t: QbitTorrent) => t.tags.split(',').map((tag) => tag.trim()).filter(Boolean);
 
 /**
@@ -186,14 +189,14 @@ function filesFrom(dl: DownloadRow, m: MediaRow): { file: string; episodeIds: nu
 /** An unplugged drive must not look like a deleted file (the same guard as the library scan's). */
 function requireLibraryFolder(m: MediaRow, file: string) {
   const root = titleDirs(m).map((d) => path.dirname(d)).find((r) => isInside(file, r)) ?? m.root_folder;
-  if (!existsSync(root)) throw new HttpError(`Could not delete ${file}: its library folder ${root} isn't there (is the drive connected?)`, 409);
+  if (!existsSync(root)) throw refusal(`Could not delete ${file}: its library folder ${root} isn't there (is the drive connected?)`, 409);
 }
 
 /** Re-reads a row after waiting on something: it may have been removed, or moved on, meanwhile. */
 function requireState(id: number, state: string[]) {
   const row = db.prepare('SELECT state FROM downloads WHERE id = ?').get(id) as { state: string } | undefined;
-  if (!row) throw new HttpError('Download not found', 404);
-  if (!state.includes(row.state)) throw new HttpError(BEING_IMPORTED, 409);
+  if (!row) throw refusal('Download not found', 404);
+  if (!state.includes(row.state)) throw refusal(BEING_IMPORTED, 409);
 }
 
 /** Removes a title's block list entries for a release, by name or hash. Returns the hash they knew, if any. */
@@ -212,9 +215,9 @@ function removeBlocks(mediaId: number, title: string, hash: string | null): stri
  */
 export async function blacklistDownload(id: number): Promise<{ deletedFiles: number; searching: boolean }> {
   const dl = db.prepare('SELECT * FROM downloads WHERE id = ?').get(id) as DownloadRow | undefined;
-  if (!dl) throw new HttpError('Download not found', 404);
+  if (!dl) throw refusal('Download not found', 404);
   // Its torrent is already gone from qBittorrent and its files are being moved.
-  if (dl.state === 'importing') throw new HttpError(BEING_IMPORTED, 409);
+  if (dl.state === 'importing') throw refusal(BEING_IMPORTED, 409);
 
   const active = dl.state === 'queued' || dl.state === 'downloading';
   // The background check marks a running row failed when it sees our removal of its torrent: that's no reason to stop.
@@ -259,7 +262,7 @@ export async function blacklistDownload(id: number): Promise<{ deletedFiles: num
       } catch (err) {
         // Already gone: nothing to delete, but it still needs forgetting and replacing.
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-          throw new HttpError(`Could not delete ${file} (is it being played?): ${(err as Error).message}`, 409);
+          throw refusal(`Could not delete ${file} (is it being played?): ${(err as Error).message}`, 409);
         }
       }
       // One at a time, so a later failure leaves the files already deleted forgotten.

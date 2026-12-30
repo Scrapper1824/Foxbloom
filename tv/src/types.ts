@@ -60,6 +60,19 @@ export interface Media {
   season_names: Record<string, string>;
 }
 
+/** One collection in /api/collections: made by Foxbloom (auto) or by an admin. */
+export interface CollectionSummary {
+  id: number;
+  name: string;
+  auto: boolean;
+  poster: string | null;
+  items: { id: number; type: MediaType; downloaded: boolean }[];
+}
+/** /api/collections/:id */
+export interface CollectionDetail extends CollectionSummary {
+  titles: Media[];
+}
+
 export interface Episode {
   id: number;
   season: number;
@@ -260,6 +273,7 @@ export interface Settings {
   animeRoots: string[];
   minFreeSpaceGb: number;
   libraryScanHours: number;
+  autoCollections: boolean;
   preferredResolution: string;
   allow4k: boolean;
   minSeeders: number;

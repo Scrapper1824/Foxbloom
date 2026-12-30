@@ -5,6 +5,7 @@
 - **Requests**: Discover pages for movies, shows and anime (TMDB + AniList) with trending rows, a featured banner, ratings (TMDB, IMDb, Rotten Tomatoes, AniList, MyAnimeList, Kitsu) and trailers.
 - **Smart searching**: Prowlarr search with careful release matching (seasons, absolute numbering, sequels, bundles), **Sub/Dub** for anime, and "download just the season you asked for" from bigger bundles.
 - **Clean library**: each title gets its own folder; qBittorrent saves files straight under their final names (`Show - S01E05 - Title.mkv`). Several library folders per type, moving to a drive with room when one fills up.
+- **Collections**: movies, shows and anime that belong together (all your Harry Potter films) are grouped by themselves, next to collections you make yourself. Groups come from TMDB, Wikidata and AniList; switch it off in Settings → Library.
 - **Monitoring**: new episodes and seasons are grabbed as they air.
 - **Watching**: play anything in your library, with FFmpeg converting on the fly (GPU accelerated), styled anime subtitles, audio/subtitle/quality menus, resume, Continue watching, **Skip intro / credits** and **seek-bar previews**.
 - **Watchlists**: each user can connect their own **Simkl** and **AniList** lists.

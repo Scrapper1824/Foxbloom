@@ -7,6 +7,7 @@ import type { AnimeSeason } from './animeMatch.js';
 import { folderName } from './naming.js';
 import { chooseRoot } from './rootFolders.js';
 import { fillAnimeEpisodeDetails } from './episodeDetails.js';
+import { saveMovieGroup } from './grouping.js';
 
 export interface AddMediaInput {
   type: MediaType;
@@ -71,6 +72,7 @@ export async function addMedia(input: AddMediaInput): Promise<number> {
     const alt = m.originalTitle && m.originalTitle !== m.title ? [m.originalTitle] : [];
     const r = insert.run('movie', m.tmdbId, null, m.title, JSON.stringify(alt), m.year, m.poster, m.overview, rootFor(folderName('movie', m.title, m.year)),
       nameFor(folderName('movie', m.title, m.year)), monitored ? 1 : 0, null, m.status, m.releaseDate, now(), now(), null, m.backdrop ?? null, m.adult ? 1 : 0);
+    saveMovieGroup(Number(r.lastInsertRowid), m.collection);
     logHistory(Number(r.lastInsertRowid), 'added', `Added movie ${m.title}${by(input)}`);
     return Number(r.lastInsertRowid);
   }
@@ -191,6 +193,7 @@ export async function refreshMedia(id: number): Promise<void> {
     const d = await getMovie(m.tmdb_id!);
     db.prepare('UPDATE media SET status = ?, release_date = ?, poster = ?, backdrop = ?, overview = ?, adult = ?, adult_checked = 1, last_refresh = ? WHERE id = ?').run(
       d.status, d.releaseDate, d.poster, d.backdrop ?? null, d.overview, d.adult ? 1 : 0, now(), id);
+    saveMovieGroup(id, d.collection);
     return;
   }
   if (m.type === 'show') {

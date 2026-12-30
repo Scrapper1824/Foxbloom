@@ -48,6 +48,22 @@ export interface Media {
   search: { running: boolean; step: string | null; message: string | null; finishedAt: string | null };
 }
 
+/** A collection in the Library: made by Foxbloom (auto) or by an admin. */
+export interface CollectionSummary {
+  id: number;
+  name: string;
+  auto: boolean;
+  /** An automatic one an admin gave another name. */
+  renamed: boolean;
+  poster: string | null;
+  /** Its titles, oldest first. */
+  items: { id: number; type: MediaType; downloaded: boolean }[];
+}
+export interface CollectionDetail extends CollectionSummary {
+  hidden: boolean;
+  titles: Media[];
+}
+
 /** A bigger pack (e.g. S1–S3) offered because the requested season had no pack of its own. */
 export interface Suggestion {
   id: number;
@@ -178,6 +194,7 @@ export interface Settings {
   animeRoots: string[];
   minFreeSpaceGb: number;
   libraryScanHours: number;
+  autoCollections: boolean;
   preferredResolution: string;
   allow4k: boolean;
   minSeeders: number;

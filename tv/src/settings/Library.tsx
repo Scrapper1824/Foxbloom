@@ -11,7 +11,7 @@ import { usePoll } from '../screens/usePoll';
 import type { Session } from '../session';
 import type { Settings } from '../types';
 import { editTextScreen } from './editText';
-import { NumberField } from './fields';
+import { NumberField, ToggleField } from './fields';
 import type { FolderSpace, ScanStatus, SettingsStore, Unmatched } from './useSettingsForm';
 
 type RootKey = 'moviesRoots' | 'showsRoots' | 'animeRoots';
@@ -163,6 +163,15 @@ export function LibrarySection({ session, store }: { session: Session; store: Se
         value={form.minFreeSpaceGb}
         min={0}
         onChange={(v) => store.set({ minFreeSpaceGb: v })}
+      />
+
+      <h3 class="list-heading">Collections</h3>
+      <ToggleField
+        id="autoCollections"
+        label="Group titles automatically"
+        hint="All your Harry Potter movies in one collection, for example. When off, only the collections you made show."
+        value={form.autoCollections}
+        onChange={(v) => store.set({ autoCollections: v })}
       />
 
       <h3 class="list-heading">Find what’s already there</h3>

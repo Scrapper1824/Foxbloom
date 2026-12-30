@@ -28,10 +28,10 @@ import {
   requireNotBlacklisted,
   searchEvents,
   searchReleases,
-  searchStatus,
 } from '../core/grabber.js';
-import { addMedia, requestedMedia, animeSeasons, isAired, refreshMedia, withLibraryIds, type AddMediaInput } from '../core/library.js';
+import { addMedia, requestedMedia, isAired, refreshMedia, withLibraryIds, type AddMediaInput } from '../core/library.js';
 import { getMediaInfo, type MediaInfo } from '../core/mediaInfo.js';
+import { mediaSummary } from '../core/mediaSummary.js';
 import { testOmdb } from '../clients/ratings.js';
 import { autostartSupported, getAutostart, setAutostart } from '../system/autostart.js';
 import { runMonitor } from '../core/monitor.js';
@@ -65,26 +65,6 @@ function unmask(body: Partial<Settings>): Partial<Settings> {
   const out = { ...body };
   for (const k of SECRET_KEYS) if (out[k] === MASK) (out as Record<string, unknown>)[k] = stored[k];
   return out;
-}
-
-function mediaSummary(m: MediaRow) {
-  const eps = m.type === 'movie' ? [] : getEpisodes(m.id);
-  const aired = eps.filter((e) => isAired(e.air_date) && e.season > 0);
-  return {
-    ...m,
-    alt_titles: JSON.parse(m.alt_titles) as string[],
-    season_names: JSON.parse(m.season_names ?? '{}') as Record<string, string>,
-    anime_seasons: animeSeasons(m).map((s) => ({ season: s.season, title: s.title, episodes: s.episodes, year: s.year, anilistId: s.anilistIds.at(-1) ?? null })),
-    monitored: !!m.monitored,
-    has_file: !!m.has_file,
-    downloading: hasActiveDownload(m.id),
-    search: searchStatus(m.id),
-    episodeCount: aired.length,
-    episodeFileCount: aired.filter((e) => e.has_file).length,
-    pendingSuggestions: (
-      db.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE media_id = ? AND status = 'pending'").get(m.id) as { n: number }
-    ).n,
-  };
 }
 
 /** A download as the clients get it: how many files its import placed (null: not recorded), not where they are. */

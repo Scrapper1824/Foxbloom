@@ -255,6 +255,10 @@ export async function getMovie(id: number) {
     overview: (m.overview as string) ?? '',
     status: m.status as string,
     adult: !!m.adult,
+    /** The film series it's part of ("Harry Potter Collection"), if TMDB has one. */
+    collection: m.belongs_to_collection?.id
+      ? { id: m.belongs_to_collection.id as number, name: String(m.belongs_to_collection.name ?? ''), poster: poster(m.belongs_to_collection.poster_path) }
+      : null,
   };
 }
 

@@ -78,6 +78,9 @@ export const USER_ALLOWED = new Set([
   'GET /api/media',
   'GET /api/media/:id',
   'POST /api/media',
+  // Everyone sees collections; making and changing them is for admins.
+  'GET /api/collections',
+  'GET /api/collections/:id',
   'PATCH /api/media/:id',
   'POST /api/media/:id/refresh',
   'PATCH /api/media/:id/seasons/:season',

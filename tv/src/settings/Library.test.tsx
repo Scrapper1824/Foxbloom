@@ -237,4 +237,26 @@ describe('Settings: Library', () => {
     await t.press(t.byKey('root:showsRoots:0:remove'));
     expect(t.focused()!.closest('.settings-main')).not.toBeNull();
   });
+
+  it('turns grouping titles into collections off (saved behind the PIN)', async () => {
+    const { net } = await open({ 'PUT /api/settings': settingsFixture({ autoCollections: false }) });
+    expect(t.byKey('f:autoCollections').querySelector('.chip')!.textContent).toBe('On');
+    await t.press(t.byKey('f:autoCollections'));
+    expect(t.byKey('f:autoCollections').querySelector('.chip')!.textContent).toBe('Off');
+    await t.press(t.byKey('savebar:save'));
+    await t.digits('1234');
+    expect((net.requests.filter((r) => r.method === 'PUT' && r.path === '/api/settings')[0].body as { autoCollections: boolean }).autoCollections).toBe(false);
+  });
+
+  it('keeps the setting you just changed in view when the save bar appears', async () => {
+    await open();
+    const box = t.byKey('f:autoCollections') as HTMLElement & { scrollIntoViewIfNeeded?: (center?: boolean) => void };
+    let shown = 0;
+    box.scrollIntoViewIfNeeded = () => {
+      if (t.host.querySelector('.save-bar')) shown++;
+    };
+    await t.press(box);
+    expect(t.host.querySelector('.save-bar')).not.toBeNull();
+    expect(shown).toBe(1);
+  });
 });

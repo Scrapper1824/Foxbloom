@@ -8,6 +8,7 @@ import { registerSecurity } from './auth/security.js';
 import { userRoutes } from './auth/users.js';
 import { avatarRoutes } from './auth/avatars.js';
 import { apiRoutes } from './routes/api.js';
+import { collectionRoutes } from './routes/collections.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { setPartyActiveCheck } from './core/notifications.js';
 import { partyRoutes } from './party/routes.js';
@@ -98,6 +99,7 @@ export async function buildApp(opts: {
   await app.register(userRoutes);
   await app.register(avatarRoutes);
   await app.register(apiRoutes);
+  await app.register(collectionRoutes);
   await app.register(watchlistRoutes);
   await app.register(notificationRoutes);
   await app.register(partyRoutes);

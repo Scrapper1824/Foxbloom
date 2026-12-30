@@ -9,6 +9,7 @@ import { queueLibraryWork } from './playback/jobs.js';
 import { currentVersion, startUpdateChecks } from './system/updater.js';
 import { startLibraryScans } from './core/scanner.js';
 import { backfillBackdrops } from './core/library.js';
+import { startGrouping } from './core/grouping.js';
 import { refreshAppsEntry } from './system/autostart.js';
 
 // Started hidden from the tray there's no console: send console output to the log file as well.
@@ -44,6 +45,8 @@ startScheduler();
 setTimeout(() => queueLibraryWork(), 60_000).unref();
 // Home page backdrops for titles added before they were stored.
 setTimeout(() => void backfillBackdrops().catch(() => undefined), 20_000).unref();
+// Automatic collections, for titles already here and for new ones.
+startGrouping();
 // New releases on GitHub show up as "Update available" for admins.
 startUpdateChecks(path.join(dataDir, 'update.log'));
 // Installed with FoxbloomSetup.exe: the version in Settings → Apps follows in-app updates.

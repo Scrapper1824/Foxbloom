@@ -26,6 +26,7 @@ export const settingsFixture = (over: Partial<Settings> = {}): Settings => ({
   animeRoots: ['D:\\Media\\Anime'],
   minFreeSpaceGb: 20,
   libraryScanHours: 6,
+  autoCollections: true,
   preferredResolution: '1080p',
   allow4k: false,
   minSeeders: 3,

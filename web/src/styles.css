@@ -1607,7 +1607,7 @@ a.home-card-title:hover { text-decoration: underline; text-underline-offset: 3px
   .stats-card { padding: 14px 12px; }
 }
 
-/* One Library entry in the sidebar: Movies / Shows / Anime are switched here. */
+/* One Library entry in the sidebar: Movies / Shows / Anime / Collections are switched here. */
 .library-switch { display: inline-flex; flex-direction: row; flex-wrap: nowrap; width: auto; margin: 10px 0 6px; }
 .library-switch a {
   color: var(--muted); padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; text-decoration: none;
@@ -1987,3 +1987,26 @@ select.input option { background: #18181b; }
   .downloads-table td:nth-child(4) { order: 1; }
   .downloads-table td:nth-child(6) { order: 2; }
 }
+
+/* Collections: a poster with the edges of two more behind it, so a collection never looks like a title. */
+.collection-card { position: relative; padding-top: 10px; }
+.collection-card::before, .collection-card::after { content: ''; position: absolute; height: 24px; border-radius: var(--r-ctl) var(--r-ctl) 0 0; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.collection-card::before { top: 0; left: 12%; right: 12%; background: #1b1b20; }
+.collection-card::after { top: 5px; left: 6%; right: 6%; background: #26262c; }
+.collection-card > .poster, .collection-card > .card-body { z-index: 1; }
+.collection-card:hover > .poster, .collection-card:focus-visible > .poster { transform: none; }
+.collections-hidden { margin-top: 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+.collections-hidden > .grid { width: 100%; opacity: 0.6; }
+.collection-back { display: inline-block; margin-bottom: 8px; }
+.collection-actions { flex-wrap: wrap; }
+.collection-note { margin-bottom: 22px; }
+
+/* Ticking titles (or collections) in a dialog. */
+.modal .pick-search .input { width: 100%; }
+.pick-list { display: flex; flex-direction: column; max-height: min(52vh, 460px); overflow: auto; margin: 0 -8px; }
+.pick-row { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: var(--r-ctl); cursor: pointer; }
+.pick-row:hover { background: var(--fill-hover); }
+.pick-row input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.pick-row > .pick-poster { width: 34px; flex: none; border-radius: 5px; overflow: hidden; }
+.pick-poster .poster-fallback { font-size: 15px; }
+.pick-row > span { min-width: 0; overflow-wrap: anywhere; }

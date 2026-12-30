@@ -1,19 +1,21 @@
 import type { MediaType } from './api';
 
 const KEY = 'mediarr.libraryType';
-export const LIBRARY_PATHS: Record<MediaType, string> = { movie: '/movies', show: '/shows', anime: '/anime' };
+/** The Library's tabs: a kind of title each, and the collections. */
+export type LibraryTab = MediaType | 'collections';
+export const LIBRARY_PATHS: Record<LibraryTab, string> = { movie: '/movies', show: '/shows', anime: '/anime', collections: '/collections' };
 
-/** Where the sidebar's Library goes: the type you looked at last (Movies the first time). */
+/** Where the sidebar's Library goes: the tab you looked at last (Movies the first time). */
 export function lastLibraryPath(): string {
   try {
-    const t = localStorage.getItem(KEY) as MediaType | null;
+    const t = localStorage.getItem(KEY) as LibraryTab | null;
     return (t && LIBRARY_PATHS[t]) || LIBRARY_PATHS.movie;
   } catch {
     return LIBRARY_PATHS.movie;
   }
 }
 
-export function rememberLibraryType(type: MediaType) {
+export function rememberLibraryType(type: LibraryTab) {
   try {
     localStorage.setItem(KEY, type);
   } catch {

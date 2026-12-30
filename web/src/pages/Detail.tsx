@@ -14,6 +14,7 @@ import { sharp } from '../home';
 import Availability from '../components/Availability';
 import TrailerPlayer from '../components/TrailerPlayer';
 import RemoveDialog from '../components/RemoveDialog';
+import { AddToCollectionDialog } from '../components/CollectionDialogs';
 import { InfoItem, languageName, Ratings, WatchlistButton, type MediaInfo } from '../components/TitleInfo';
 
 /** Live status of the background search: a spinner while it runs, then what it found. */
@@ -265,6 +266,7 @@ export default function Detail() {
       refresh();
     },
   });
+  const [collecting, setCollecting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const removed = () => {
     setRemoving(false);
@@ -415,6 +417,11 @@ export default function Detail() {
           <button className="btn small ghost" disabled={metaRefresh.isPending} onClick={() => metaRefresh.mutate()}>
             <Icon name="refresh" size={15} /> Refresh info
           </button>
+          {isAdmin && (
+            <button className="btn small ghost" onClick={() => setCollecting(true)}>
+              <Icon name="library" size={15} /> Add to collection
+            </button>
+          )}
           {isAdmin && (
             <button className="btn small ghost danger" onClick={() => setRemoving(true)}>
               <Icon name="trash" size={15} /> Remove
@@ -576,6 +583,7 @@ export default function Detail() {
 
       {blacklisting && <BlacklistDialog d={blacklisting} title={m.title} onClose={() => setBlacklisting(null)} />}
       {releases && <ReleasesDialog scope={releases} onClose={() => setReleases(null)} />}
+      {collecting && <AddToCollectionDialog id={m.id} title={m.title} onClose={() => setCollecting(false)} />}
       {removing && <RemoveDialog id={m.id} title={m.title} onClose={() => setRemoving(false)} onRemoved={removed} />}
       {trailer && info.data?.trailer && (
         <TrailerPlayer youtubeId={info.data.trailer.youtubeId} title={`${m.title} – ${info.data.trailer.title}`} onClose={() => setTrailer(false)} />

@@ -97,7 +97,7 @@ const FIELDS = `
 `;
 
 /** Formats that make up the main seasons of a series. Movies, OVAs and specials stay separate. */
-const MAIN_FORMATS = new Set(['TV', 'TV_SHORT', 'ONA']);
+export const MAIN_FORMATS = new Set(['TV', 'TV_SHORT', 'ONA']);
 /** A second cour released as its own AniList entry ("... Part 2") is merged into the previous season. */
 const SPLIT_COUR = /\b(?:part|cour)\s*(?:[2-9]|ii|iii|iv)\b|\b(?:2nd|3rd|second|third)\s*cour\b/i;
 
@@ -272,10 +272,6 @@ async function nextMain(from: AnimeEntry, dir: 'prequels' | 'sequels', seen: Set
   return null;
 }
 
-/**
- * Builds a whole series from any of its entries: walks back to the first TV season,
- * then forward through sequels. Each main entry becomes a season.
- */
 /** The first banner among these AniList entries (in the order given), in one request. */
 export async function animeBanner(ids: number[]): Promise<string | null> {
   if (!ids.length) return null;
@@ -288,6 +284,32 @@ export async function animeBanner(ids: number[]): Promise<string | null> {
   return null;
 }
 
+/** How AniList says two entries belong to the same story. "Character" is left out: it ties crossovers (Isekai Quartet) to every series in them. */
+const SAME_STORY = new Set(['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'SUMMARY', 'COMPILATION', 'CONTAINS', 'ALTERNATIVE', 'SPIN_OFF']);
+
+/** For each of these AniList entries: its format and the anime of the same story (for automatic collections). */
+export async function animeRelations(ids: number[]): Promise<Map<number, { format: string | null; related: number[] }>> {
+  const out = new Map<number, { format: string | null; related: number[] }>();
+  for (let i = 0; i < ids.length; i += 50) {
+    const data = await gql<{ Page: { media: any[] } }>(
+      `query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) { id format relations { edges { relationType node { id type format } } } } } }`,
+      { ids: ids.slice(i, i + 50) },
+    );
+    for (const m of data.Page.media) {
+      const edges = (m.relations?.edges ?? []) as { relationType: string; node: { id: number; type: string; format: string | null } }[];
+      out.set(m.id, {
+        format: m.format ?? null,
+        related: edges.filter((e) => SAME_STORY.has(e.relationType) && e.node.type === 'ANIME' && e.node.format !== 'MUSIC').map((e) => e.node.id),
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Builds a whole series from any of its entries: walks back to the first TV season,
+ * then forward through sequels. Each main entry becomes a season.
+ */
 export async function getAnimeSeries(id: number): Promise<AnimeSeries> {
   const seen = new Set<number>();
   let root = await getEntry(id);

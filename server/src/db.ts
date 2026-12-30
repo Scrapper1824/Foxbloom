@@ -336,6 +336,32 @@ CREATE TABLE IF NOT EXISTS continue_hidden (
   hidden_at TEXT NOT NULL,
   PRIMARY KEY (user_id, media_id)
 );
+-- What the outside sources say a title belongs with (JSON, see core/grouping.ts), and when they were asked.
+CREATE TABLE IF NOT EXISTS title_groups (
+  media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  checked_at TEXT NOT NULL
+);
+-- Collections in the Library. Automatic ones have an auto_key ("tmdb:1241"), the name and poster of their source, and
+-- in "name" what an admin called them instead; ones people made have only a name.
+CREATE TABLE IF NOT EXISTS collections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  auto_key TEXT UNIQUE,
+  auto_name TEXT,
+  auto_poster TEXT,
+  name TEXT,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+-- auto: put there by the grouping. choice: what an admin decided about this title ('in' / 'out'), which wins over it.
+CREATE TABLE IF NOT EXISTS collection_items (
+  collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  auto INTEGER NOT NULL DEFAULT 0,
+  choice TEXT,
+  PRIMARY KEY (collection_id, media_id)
+);
+CREATE INDEX IF NOT EXISTS idx_collection_items_media ON collection_items(media_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_media ON episodes(media_id);
 CREATE INDEX IF NOT EXISTS idx_downloads_state ON downloads(state);
 -- Home's "recently added" looks up each title's newest import; without this it reads all of history per title.
@@ -410,6 +436,19 @@ export function logHistory(mediaId: number | null, event: string, message: strin
     message,
     now(),
   );
+}
+
+/** Runs `work` as one change: all of it is saved, or (when it throws) none. */
+export function transaction<T>(work: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const r = work();
+    db.exec('COMMIT');
+    return r;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 export function getMedia(id: number): MediaRow | undefined {

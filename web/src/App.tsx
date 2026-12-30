@@ -6,6 +6,8 @@ import { api, type Download } from './api';
 import Discover from './pages/Discover';
 import Home from './pages/Home';
 import Library from './pages/Library';
+import Collections from './pages/Collections';
+import Collection from './pages/Collection';
 import { usePendingRequests } from './pendingRequests';
 import { lastLibraryPath } from './libraryType';
 import SearchAlerts from './components/SearchAlerts';
@@ -175,7 +177,7 @@ function Shell() {
               {group.items.filter((n) => (n.to !== '/requests' || showRequests) && (n.to !== '/stats' || isAdmin)).map((n) => {
                 const account = n.to === '/settings' && !isAdmin;
                 const library = n.to === '/library';
-                const inLibrary = library && /^\/(movies|shows|anime)(\/|$)/.test(pathname);
+                const inLibrary = library && /^\/(movies|shows|anime|collections)(\/|$)/.test(pathname);
                 return (
                   <NavLink
                     key={n.to}
@@ -231,6 +233,8 @@ function Shell() {
           <Route path="/movies" element={<Library type="movie" />} />
           <Route path="/shows" element={<Library type="show" />} />
           <Route path="/anime" element={<Library type="anime" />} />
+          <Route path="/collections" element={<Collections />} />
+          <Route path="/collections/:id" element={<Collection />} />
           <Route path="/media/:id" element={<Detail />} />
           <Route path="/watchlist" element={<Watchlist />} />
           <Route path="/requests" element={<Requests />} />

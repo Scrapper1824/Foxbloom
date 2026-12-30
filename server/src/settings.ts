@@ -18,6 +18,8 @@ export interface Settings {
   minFreeSpaceGb: number;
   /** Look through the library folders for titles/files added outside Foxbloom every N hours (0 = only by hand). */
   libraryScanHours: number;
+  /** Group titles that belong together (all Harry Potter films) into collections. Off: only the ones people made show. */
+  autoCollections: boolean;
   preferredResolution: '2160p' | '1080p' | '720p' | '480p';
   allow4k: boolean;
   minSeeders: number;
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   animeRoots: [],
   minFreeSpaceGb: 50,
   libraryScanHours: 12,
+  autoCollections: true,
   preferredResolution: '1080p',
   allow4k: false,
   minSeeders: 1,

@@ -311,6 +311,8 @@ button.chip { font: inherit; font-size: 26px; font-weight: 600; padding: 6px 22p
 button.chip.focused { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .page-bar { display: flex; align-items: center; margin: 8px 0 16px; white-space: nowrap; }
 .page-bar > * + * { margin-left: 24px; }
+/* A collection's name, as tall as Library's bar so the posters sit at the same height. */
+.collection-title { margin: 8px 0 16px; font-size: 48px; line-height: 70px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A search field for the remote: OK opens the keyboard. Same height as the tabs beside it. */
 .search-box-wrap { display: -webkit-inline-flex; display: inline-flex; align-items: center; }
 .search-box-wrap > * + * { margin-left: 16px; }

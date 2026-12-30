@@ -166,6 +166,7 @@ function AdminSettings() {
       // New TMDB/OMDb keys should show on Discover straight away.
       qc.invalidateQueries({ queryKey: ['discover'] });
       qc.invalidateQueries({ queryKey: ['watchlist'] });
+      qc.invalidateQueries({ queryKey: ['collections'] });
     },
   });
   const monitor = useMutation({ mutationFn: () => api.post<{ searched: number; grabs: number }>('/api/system/monitor') });
@@ -292,6 +293,17 @@ function AdminSettings() {
               <Field label="Keep free on each drive (GB)" hint="When a drive has less free space than this, new titles go to the next folder. A show or anime that would push its drive below this keeps its new episodes in a folder of the same name on the next drive (it plays as one series).">
                 {num('minFreeSpaceGb', { min: 0 })}
               </Field>
+            </section>
+            <section className="panel">
+              <h3>Collections</h3>
+              <label className="check">
+                <input type="checkbox" checked={form.autoCollections} onChange={(e) => setForm({ ...form, autoCollections: e.target.checked })} />
+                <span>
+                  <strong>Group titles automatically</strong>
+                  <span className="muted small"> · all your Harry Potter movies in one collection, for example. When off, only the collections you made show</span>
+                </span>
+              </label>
+              <p className="muted small">Groups come from TMDB for movies, Wikidata for shows and AniList for anime.</p>
             </section>
             <LibraryScanPanel hours={form.libraryScanHours} setHours={(h) => setForm({ ...form, libraryScanHours: h })} />
             </>
